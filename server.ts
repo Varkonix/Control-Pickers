@@ -1,5 +1,4 @@
 import express from 'express';
-import fs from 'fs';
 import http from 'http';
 import path from 'path';
 import { fileURLToPath } from 'url';
@@ -46,98 +45,6 @@ async function startServer() {
   const app = express();
   const httpServer = http.createServer(app);
   const port = Number(process.env.PORT) || 3000;
-
-  let upstreamAuthDomain = '';
-  try {
-    const rawCfg = JSON.parse(
-      fs.readFileSync(path.resolve(__dirname, 'firebase-applet-config.json'), 'utf8')
-    ) as { authDomain?: string };
-    upstreamAuthDomain = rawCfg.authDomain ?? '';
-  } catch {
-    upstreamAuthDomain = '';
-  }
-
-  if (upstreamAuthDomain) {
-    app.use('/__', async (req, res) => {
-      try {
-        const targetUrl = new URL(req.originalUrl, `https://${upstreamAuthDomain}`);
-        const headers = new Headers();
-        for (const [key, value] of Object.entries(req.headers)) {
-          if (!value) continue;
-          const lower = key.toLowerCase();
-          if (
-            lower === 'host' ||
-            lower === 'connection' ||
-            lower === 'content-length' ||
-            lower === 'accept-encoding'
-          ) {
-            continue;
-          }
-          headers.set(key, Array.isArray(value) ? value.join(', ') : value);
-        }
-
-        const method = req.method.toUpperCase();
-        let body: BodyInit | undefined;
-        if (method !== 'GET' && method !== 'HEAD') {
-          const chunks: Buffer[] = [];
-          for await (const chunk of req) {
-            chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
-          }
-          if (chunks.length > 0) {
-            body = new Uint8Array(Buffer.concat(chunks)) as unknown as BodyInit;
-          }
-        }
-
-        const upstreamRes = await fetch(targetUrl.toString(), {
-          method,
-          headers,
-          body,
-          redirect: 'manual',
-        });
-
-        res.status(upstreamRes.status);
-
-        const setCookies =
-          typeof upstreamRes.headers.getSetCookie === 'function'
-            ? upstreamRes.headers.getSetCookie()
-            : [];
-        if (setCookies.length > 0) {
-          res.setHeader('set-cookie', setCookies);
-        }
-
-        upstreamRes.headers.forEach((value, key) => {
-          const lower = key.toLowerCase();
-          if (
-            lower === 'content-encoding' ||
-            lower === 'content-length' ||
-            lower === 'transfer-encoding' ||
-            lower === 'connection' ||
-            lower === 'set-cookie'
-          ) {
-            return;
-          }
-          if (lower === 'location' && value.startsWith(`https://${upstreamAuthDomain}/`)) {
-            const host = req.get('host');
-            const proto = req.get('x-forwarded-proto') || req.protocol || 'https';
-            if (host) {
-              res.setHeader(
-                'location',
-                value.replace(`https://${upstreamAuthDomain}`, `${proto}://${host}`)
-              );
-              return;
-            }
-          }
-          res.setHeader(key, value);
-        });
-
-        const arrayBuf = await upstreamRes.arrayBuffer();
-        res.send(Buffer.from(arrayBuf));
-      } catch (err) {
-        console.error('Firebase auth proxy error:', err);
-        res.status(502).send('Error al conectar con el servidor de autenticación.');
-      }
-    });
-  }
 
   app.use(express.json({ limit: '12mb' }));
 

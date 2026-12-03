@@ -1,5 +1,6 @@
 import {
   getRedirectResult,
+  signInWithPopup,
   signInWithRedirect,
   signOut,
   type User,
@@ -98,8 +99,12 @@ function formatAuthErrorMessage(err: unknown): string {
     case 'auth/web-storage-unsupported':
       return 'El navegador bloqueó el almacenamiento necesario para completar el inicio de sesión.';
     case 'auth/user-cancelled':
+    case 'auth/popup-closed-by-user':
+    case 'auth/cancelled-popup-request':
     case 'auth/redirect-cancelled-by-user':
       return 'Inicio de sesión con Google cancelado.';
+    case 'auth/popup-blocked':
+      return 'El navegador bloqueó la ventana emergente de Google. Permite las ventanas emergentes e intenta nuevamente.';
     default:
       return err instanceof Error ? err.message : 'No se pudo iniciar sesión con Google.';
   }
@@ -596,12 +601,27 @@ export class CloudSyncManager {
   }
 
   async signInWithGoogle(): Promise<void> {
-    setPendingAuthRedirect();
     try {
       await authPersistenceReady;
-      await signInWithRedirect(auth, googleProvider);
+      await signInWithPopup(auth, googleProvider);
     } catch (err) {
-      clearPendingAuthRedirect();
+      const code =
+        typeof err === 'object' && err !== null && 'code' in err
+          ? String((err as { code?: unknown }).code ?? '')
+          : '';
+      if (
+        code === 'auth/popup-blocked' ||
+        code === 'auth/operation-not-supported-in-this-environment'
+      ) {
+        setPendingAuthRedirect();
+        try {
+          await signInWithRedirect(auth, googleProvider);
+          return;
+        } catch (redirectErr) {
+          clearPendingAuthRedirect();
+          throw new Error(formatAuthErrorMessage(redirectErr));
+        }
+      }
       throw new Error(formatAuthErrorMessage(err));
     }
   }

@@ -8,7 +8,7 @@ import {
 } from '../domain/chileCalendar';
 import { useAppState } from '../state/AppStateContext';
 
-const APP_ICON_PATH = '/src/assets/images/control_pickers_icon_1795979125879.jpg';
+const APP_ICON_PATH = './src/assets/images/control_pickers_icon_1795979125879.jpg';
 
 export const ControlPickersHeader: React.FC<{
   onOpenSettings: () => void;

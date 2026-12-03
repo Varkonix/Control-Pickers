@@ -18,15 +18,7 @@ import {
 } from 'firebase/firestore';
 import firebaseConfig from '../../firebase-applet-config.json';
 
-const resolvedAuthDomain =
-  typeof window !== 'undefined' && window.location.host
-    ? window.location.host
-    : firebaseConfig.authDomain;
-
-const app = initializeApp({
-  ...firebaseConfig,
-  authDomain: resolvedAuthDomain,
-});
+const app = initializeApp(firebaseConfig);
 
 export const db = initializeFirestore(
   app,
