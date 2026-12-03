@@ -1,0 +1,319 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net: deny all by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidDateIso(val) {
+      return val is string && val.size() >= 8 && val.size() <= 20 && val.matches('^\\d{4}-\\d{2}-\\d{2}$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidShift(shift) {
+      return shift is string && shift in ['AM', 'PM', 'FULL'];
+    }
+
+    function isValidOrder(data) {
+      return data.keys().hasAll([
+          'dateIso', 'timestampMillis', 'orderCode', 'skuCount', 'note',
+          'appliedBaseClp', 'appliedSkuValueClp', 'appliedMinSku', 'appliedRetentionPercent',
+          'holidayOrWeekend', 'grossClp', 'estimatedRetentionClp', 'estimatedNetClp',
+          'updatedAtMillis', 'deleted', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'dateIso', 'timestampMillis', 'orderCode', 'skuCount', 'note', 'shift',
+          'appliedBaseClp', 'appliedSkuValueClp', 'appliedMinSku', 'appliedRetentionPercent',
+          'holidayOrWeekend', 'grossClp', 'estimatedRetentionClp', 'estimatedNetClp',
+          'updatedAtMillis', 'deleted', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidDateIso(data.dateIso) &&
+        data.timestampMillis is int && data.timestampMillis >= 0 &&
+        data.orderCode is string && data.orderCode.size() <= 100 &&
+        data.skuCount is int && data.skuCount >= 1 && data.skuCount <= 100000 &&
+        data.note is string && data.note.size() <= 1000 &&
+        (!('shift' in data) || data.shift == null || isValidShift(data.shift)) &&
+        data.appliedBaseClp is int && data.appliedBaseClp >= 0 &&
+        data.appliedSkuValueClp is int && data.appliedSkuValueClp >= 0 &&
+        data.appliedMinSku is int && data.appliedMinSku >= 1 &&
+        data.appliedRetentionPercent is number && data.appliedRetentionPercent >= 0 && data.appliedRetentionPercent <= 100 &&
+        data.holidayOrWeekend is bool &&
+        data.grossClp is int && data.grossClp >= 0 &&
+        data.estimatedRetentionClp is int && data.estimatedRetentionClp >= 0 &&
+        data.estimatedNetClp is int &&
+        data.updatedAtMillis is int && data.updatedAtMillis >= 0 &&
+        data.deleted is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidDailyNote(data, docId) {
+      return data.keys().hasAll(['dateIso', 'note', 'updatedAtMillis', 'deleted', 'updatedAt']) &&
+        data.keys().hasOnly(['dateIso', 'note', 'updatedAtMillis', 'deleted', 'updatedAt']) &&
+        isValidDateIso(data.dateIso) &&
+        data.dateIso == docId &&
+        data.note is string && data.note.size() <= 2000 &&
+        data.updatedAtMillis is int && data.updatedAtMillis >= 0 &&
+        data.deleted is bool &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidBonus(data) {
+      return data.keys().hasAll([
+          'scopeType', 'targetKey', 'title', 'amountClp', 'gross', 'note',
+          'createdAtMillis', 'updatedAtMillis', 'deleted', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'scopeType', 'targetKey', 'title', 'amountClp', 'gross', 'note',
+          'createdAtMillis', 'updatedAtMillis', 'deleted', 'createdAt', 'updatedAt'
+        ]) &&
+        data.scopeType is string && data.scopeType in ['DAY', 'WEEK'] &&
+        isValidDateIso(data.targetKey) &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 150 &&
+        data.amountClp is int && data.amountClp >= 0 &&
+        data.gross is bool &&
+        data.note is string && data.note.size() <= 1000 &&
+        data.createdAtMillis is int && data.createdAtMillis >= 0 &&
+        data.updatedAtMillis is int && data.updatedAtMillis >= 0 &&
+        data.deleted is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidManualHoliday(data, docId) {
+      return data.keys().hasAll(['dateIso', 'holiday', 'label', 'updatedAtMillis', 'deleted', 'updatedAt']) &&
+        data.keys().hasOnly(['dateIso', 'holiday', 'label', 'updatedAtMillis', 'deleted', 'updatedAt']) &&
+        isValidDateIso(data.dateIso) &&
+        data.dateIso == docId &&
+        data.holiday is bool &&
+        data.label is string && data.label.size() <= 150 &&
+        data.updatedAtMillis is int && data.updatedAtMillis >= 0 &&
+        data.deleted is bool &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidTariffConfig(data) {
+      return data.keys().hasAll([
+          'weekdayBaseClp', 'weekendHolidayBaseClp', 'skuValueClp', 'minSkuCount',
+          'retentionPercent', 'paymentPeriodType', 'wizardCompleted',
+          'preferGrossProminent', 'updatedAtMillis', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'weekdayBaseClp', 'weekendHolidayBaseClp', 'skuValueClp', 'minSkuCount',
+          'retentionPercent', 'paymentPeriodType', 'wizardCompleted',
+          'preferGrossProminent', 'updatedAtMillis', 'updatedAt'
+        ]) &&
+        data.weekdayBaseClp is int && data.weekdayBaseClp >= 0 &&
+        data.weekendHolidayBaseClp is int && data.weekendHolidayBaseClp >= 0 &&
+        data.skuValueClp is int && data.skuValueClp >= 0 &&
+        data.minSkuCount is int && data.minSkuCount >= 1 &&
+        data.retentionPercent is number && data.retentionPercent >= 0 && data.retentionPercent <= 100 &&
+        data.paymentPeriodType is string && data.paymentPeriodType in ['WEEKLY_MONDAY', 'BIWEEKLY_1_15_16_END', 'MONTHLY_1'] &&
+        data.wizardCompleted is bool &&
+        data.preferGrossProminent is bool &&
+        data.updatedAtMillis is int && data.updatedAtMillis >= 0 &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidWalletMovement(data) {
+      return data.keys().hasAll([
+          'type', 'amountClp', 'timestampMillis',
+          'updatedAtMillis', 'deleted', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'type', 'amountClp', 'timestampMillis', 'linkedPaymentSyncId',
+          'discountClp', 'netAmountClp',
+          'updatedAtMillis', 'deleted', 'createdAt', 'updatedAt'
+        ]) &&
+        data.type is string && data.type in ['INGRESO', 'RETIRO', 'AJUSTE'] &&
+        data.amountClp is int &&
+        (
+          (data.type in ['INGRESO', 'RETIRO'] && data.amountClp >= 1) ||
+          (data.type == 'AJUSTE')
+        ) &&
+        data.timestampMillis is int && data.timestampMillis >= 0 &&
+        (!('linkedPaymentSyncId' in data) || data.linkedPaymentSyncId == null || (data.linkedPaymentSyncId is string && data.linkedPaymentSyncId.size() >= 1 && data.linkedPaymentSyncId.size() <= 128)) &&
+        (!('discountClp' in data) || (data.discountClp is int && data.discountClp >= 0 && (data.type != 'RETIRO' || data.discountClp <= data.amountClp))) &&
+        (!('netAmountClp' in data) || (data.netAmountClp is int && data.netAmountClp >= 0 && (data.type != 'RETIRO' || data.netAmountClp <= data.amountClp))) &&
+        data.updatedAtMillis is int && data.updatedAtMillis >= 0 &&
+        data.deleted is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidReceivedPayment(data) {
+      return data.keys().hasAll([
+          'amountClp', 'timestampMillis', 'dateIso', 'note',
+          'updatedAtMillis', 'deleted', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'amountClp', 'timestampMillis', 'dateIso', 'note',
+          'updatedAtMillis', 'deleted', 'createdAt', 'updatedAt'
+        ]) &&
+        data.amountClp is int && data.amountClp >= 1 &&
+        data.timestampMillis is int && data.timestampMillis >= 0 &&
+        isValidDateIso(data.dateIso) &&
+        data.note is string && data.note.size() <= 300 &&
+        data.updatedAtMillis is int && data.updatedAtMillis >= 0 &&
+        data.deleted is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    match /users/{userId} {
+      match /orders/{orderSyncId} {
+        allow get: if isValidId(userId) && isValidId(orderSyncId) && isOwner(userId);
+        allow list: if isOwner(userId);
+        allow create: if isValidId(userId) && isValidId(orderSyncId) && isOwner(userId) &&
+          isValidOrder(incoming()) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time;
+        allow update: if isValidId(userId) && isValidId(orderSyncId) && isOwner(userId) &&
+          isValidOrder(incoming()) &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time && (
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'dateIso', 'timestampMillis', 'orderCode', 'skuCount', 'note', 'shift',
+              'appliedBaseClp', 'appliedSkuValueClp', 'appliedMinSku', 'appliedRetentionPercent',
+              'holidayOrWeekend', 'grossClp', 'estimatedRetentionClp', 'estimatedNetClp',
+              'updatedAtMillis', 'deleted', 'updatedAt'
+            ]) ||
+            incoming().diff(existing()).affectedKeys().hasOnly(['deleted', 'updatedAtMillis', 'updatedAt'])
+          );
+        allow delete: if false;
+      }
+
+      match /daily_notes/{dateIso} {
+        allow get: if isValidId(userId) && isValidDateIso(dateIso) && isOwner(userId);
+        allow list: if isOwner(userId);
+        allow create: if isValidId(userId) && isValidDateIso(dateIso) && isOwner(userId) &&
+          isValidDailyNote(incoming(), dateIso) &&
+          incoming().updatedAt == request.time;
+        allow update: if isValidId(userId) && isValidDateIso(dateIso) && isOwner(userId) &&
+          isValidDailyNote(incoming(), dateIso) &&
+          incoming().dateIso == existing().dateIso &&
+          incoming().updatedAt == request.time && (
+            incoming().diff(existing()).affectedKeys().hasOnly(['note', 'updatedAtMillis', 'deleted', 'updatedAt']) ||
+            incoming().diff(existing()).affectedKeys().hasOnly(['deleted', 'updatedAtMillis', 'updatedAt'])
+          );
+        allow delete: if false;
+      }
+
+      match /bonuses/{bonusSyncId} {
+        allow get: if isValidId(userId) && isValidId(bonusSyncId) && isOwner(userId);
+        allow list: if isOwner(userId);
+        allow create: if isValidId(userId) && isValidId(bonusSyncId) && isOwner(userId) &&
+          isValidBonus(incoming()) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time;
+        allow update: if isValidId(userId) && isValidId(bonusSyncId) && isOwner(userId) &&
+          isValidBonus(incoming()) &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().createdAtMillis == existing().createdAtMillis &&
+          incoming().updatedAt == request.time && (
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'scopeType', 'targetKey', 'title', 'amountClp', 'gross', 'note',
+              'updatedAtMillis', 'deleted', 'updatedAt'
+            ]) ||
+            incoming().diff(existing()).affectedKeys().hasOnly(['deleted', 'updatedAtMillis', 'updatedAt'])
+          );
+        allow delete: if false;
+      }
+
+      match /manual_holidays/{dateIso} {
+        allow get: if isValidId(userId) && isValidDateIso(dateIso) && isOwner(userId);
+        allow list: if isOwner(userId);
+        allow create: if isValidId(userId) && isValidDateIso(dateIso) && isOwner(userId) &&
+          isValidManualHoliday(incoming(), dateIso) &&
+          incoming().updatedAt == request.time;
+        allow update: if isValidId(userId) && isValidDateIso(dateIso) && isOwner(userId) &&
+          isValidManualHoliday(incoming(), dateIso) &&
+          incoming().dateIso == existing().dateIso &&
+          incoming().updatedAt == request.time && (
+            incoming().diff(existing()).affectedKeys().hasOnly(['holiday', 'label', 'updatedAtMillis', 'deleted', 'updatedAt']) ||
+            incoming().diff(existing()).affectedKeys().hasOnly(['deleted', 'updatedAtMillis', 'updatedAt'])
+          );
+        allow delete: if false;
+      }
+
+      match /settings/{settingId} {
+        allow get: if isValidId(userId) && settingId == 'tariff_config' && isOwner(userId);
+        allow list: if false;
+        allow create: if isValidId(userId) && settingId == 'tariff_config' && isOwner(userId) &&
+          isValidTariffConfig(incoming()) &&
+          incoming().updatedAt == request.time;
+        allow update: if isValidId(userId) && settingId == 'tariff_config' && isOwner(userId) &&
+          isValidTariffConfig(incoming()) &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'weekdayBaseClp', 'weekendHolidayBaseClp', 'skuValueClp', 'minSkuCount',
+            'retentionPercent', 'paymentPeriodType', 'wizardCompleted',
+            'preferGrossProminent', 'updatedAtMillis', 'updatedAt'
+          ]);
+        allow delete: if false;
+      }
+
+      match /wallet_movements/{movementSyncId} {
+        allow get: if isValidId(userId) && isValidId(movementSyncId) && isOwner(userId);
+        allow list: if isOwner(userId);
+        allow create: if isValidId(userId) && isValidId(movementSyncId) && isOwner(userId) &&
+          isValidWalletMovement(incoming()) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time;
+        allow update: if isValidId(userId) && isValidId(movementSyncId) && isOwner(userId) &&
+          isValidWalletMovement(incoming()) &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time && (
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'type', 'amountClp', 'timestampMillis', 'linkedPaymentSyncId',
+              'discountClp', 'netAmountClp',
+              'updatedAtMillis', 'deleted', 'updatedAt'
+            ]) ||
+            incoming().diff(existing()).affectedKeys().hasOnly(['deleted', 'updatedAtMillis', 'updatedAt'])
+          );
+        allow delete: if false;
+      }
+
+      match /received_payments/{paymentSyncId} {
+        allow get: if isValidId(userId) && isValidId(paymentSyncId) && isOwner(userId);
+        allow list: if isOwner(userId);
+        allow create: if isValidId(userId) && isValidId(paymentSyncId) && isOwner(userId) &&
+          isValidReceivedPayment(incoming()) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time;
+        allow update: if isValidId(userId) && isValidId(paymentSyncId) && isOwner(userId) &&
+          isValidReceivedPayment(incoming()) &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time && (
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'amountClp', 'timestampMillis', 'dateIso', 'note',
+              'updatedAtMillis', 'deleted', 'updatedAt'
+            ]) ||
+            incoming().diff(existing()).affectedKeys().hasOnly(['deleted', 'updatedAtMillis', 'updatedAt'])
+          );
+        allow delete: if false;
+      }
+    }
+  }
+}

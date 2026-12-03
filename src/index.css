@@ -1,0 +1,106 @@
+@import "tailwindcss";
+
+:root {
+  --slate-deep: #0B1F33;
+  --slate-primary: #102A43;
+  --slate-elevated: #1B3B5A;
+  --slate-soft-tint: #E6EEF6;
+  --slate-background: #F0F4F8;
+  --slate-surface-variant: #E4EBF2;
+  --card-white: #FFFFFF;
+
+  --amber-accent: #D97706;
+  --amber-badge-bg: #FEF3C7;
+  --amber-badge-border: #F59E0B;
+  --amber-light-highlight: #FCD34D;
+
+  --net-green: #059669;
+  --net-green-bg: #ECFDF5;
+
+  --ink-primary: #102A43;
+  --ink-secondary: #486581;
+  --ink-muted: #627D98;
+  --outline-subtle: #D9E2EC;
+
+  --edit-chip-bg: #FEF3C7;
+  --edit-chip-ink: #B45309;
+  --delete-chip-bg: #FEE2E2;
+  --delete-chip-ink: #DC2626;
+
+  --visual-viewport-height: 100dvh;
+  --keyboard-height: 0px;
+}
+
+@layer base {
+  html,
+  body {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    height: 100dvh;
+    overflow: hidden;
+    overscroll-behavior: none;
+    background-color: #F0F4F8;
+    color: #102A43;
+    font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    -webkit-text-size-adjust: 100%;
+    -webkit-tap-highlight-color: transparent;
+    touch-action: manipulation;
+  }
+
+  #root {
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+  }
+
+  input,
+  textarea,
+  select {
+    font-size: 16px;
+    touch-action: manipulation;
+  }
+
+  button,
+  [role="button"] {
+    touch-action: manipulation;
+  }
+}
+
+.font-display {
+  font-family: 'Space Grotesk', 'Plus Jakarta Sans', sans-serif;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.pt-safe {
+  padding-top: env(safe-area-inset-top, 0px);
+}
+
+.pb-safe {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+.px-safe {
+  padding-left: max(1rem, env(safe-area-inset-left, 0px));
+  padding-right: max(1rem, env(safe-area-inset-right, 0px));
+}
+
+.scroll-region {
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-y: contain;
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}

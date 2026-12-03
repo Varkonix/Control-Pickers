@@ -1,0 +1,407 @@
+{
+  "entities": {
+    "Order": {
+      "title": "Order",
+      "description": "Registro individual de pedido realizado por un picker con snapshot tarifario historico",
+      "type": "object",
+      "properties": {
+        "dateIso": {
+          "type": "string",
+          "maxLength": 20,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "description": "Fecha local en Chile (America/Santiago) yyyy-MM-dd"
+        },
+        "timestampMillis": {
+          "type": "integer",
+          "description": "Marca temporal epoch ms"
+        },
+        "orderCode": {
+          "type": "string",
+          "maxLength": 100,
+          "description": "Codigo SG o numero de orden"
+        },
+        "skuCount": {
+          "type": "integer",
+          "description": "Cantidad de SKUs del pedido (1..100000)"
+        },
+        "note": {
+          "type": "string",
+          "maxLength": 1000,
+          "description": "Observacion opcional del pedido"
+        },
+        "shift": {
+          "type": "string",
+          "enum": ["AM", "PM", "FULL"],
+          "description": "Turno opcional del pedido"
+        },
+        "appliedBaseClp": {
+          "type": "integer",
+          "description": "Tarifa base en CLP congelada"
+        },
+        "appliedSkuValueClp": {
+          "type": "integer",
+          "description": "Valor por SKU en CLP congelado"
+        },
+        "appliedMinSku": {
+          "type": "integer",
+          "description": "SKU minimo desde el cual se cobra adicional"
+        },
+        "appliedRetentionPercent": {
+          "type": "number",
+          "description": "Porcentaje de retencion congelado (0..100)"
+        },
+        "holidayOrWeekend": {
+          "type": "boolean",
+          "description": "Indica si aplico tarifa de fin de semana o feriado"
+        },
+        "grossClp": {
+          "type": "integer",
+          "description": "Monto bruto calculado en CLP"
+        },
+        "estimatedRetentionClp": {
+          "type": "integer",
+          "description": "Retencion estimada individual en CLP"
+        },
+        "estimatedNetClp": {
+          "type": "integer",
+          "description": "Liquido estimado individual en CLP"
+        },
+        "updatedAtMillis": {
+          "type": "integer",
+          "description": "Epoch ms de ultima actualizacion para LWW"
+        },
+        "deleted": {
+          "type": "boolean",
+          "description": "Bandera de borrado logico"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Timestamp de servidor de creacion"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Timestamp de servidor de actualizacion"
+        }
+      },
+      "required": [
+        "dateIso",
+        "timestampMillis",
+        "orderCode",
+        "skuCount",
+        "note",
+        "appliedBaseClp",
+        "appliedSkuValueClp",
+        "appliedMinSku",
+        "appliedRetentionPercent",
+        "holidayOrWeekend",
+        "grossClp",
+        "estimatedRetentionClp",
+        "estimatedNetClp",
+        "updatedAtMillis",
+        "deleted",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "DailyNote": {
+      "title": "DailyNote",
+      "description": "Observacion diaria asociada a una fecha yyyy-MM-dd",
+      "type": "object",
+      "properties": {
+        "dateIso": {
+          "type": "string",
+          "maxLength": 20,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "note": {
+          "type": "string",
+          "maxLength": 2000
+        },
+        "updatedAtMillis": {
+          "type": "integer"
+        },
+        "deleted": {
+          "type": "boolean"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["dateIso", "note", "updatedAtMillis", "deleted", "updatedAt"]
+    },
+    "Bonus": {
+      "title": "Bonus",
+      "description": "Bono o incentivo manual diario o semanal",
+      "type": "object",
+      "properties": {
+        "scopeType": {
+          "type": "string",
+          "enum": ["DAY", "WEEK"]
+        },
+        "targetKey": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 20,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 150
+        },
+        "amountClp": {
+          "type": "integer"
+        },
+        "gross": {
+          "type": "boolean"
+        },
+        "note": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "createdAtMillis": {
+          "type": "integer"
+        },
+        "updatedAtMillis": {
+          "type": "integer"
+        },
+        "deleted": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "scopeType",
+        "targetKey",
+        "title",
+        "amountClp",
+        "gross",
+        "note",
+        "createdAtMillis",
+        "updatedAtMillis",
+        "deleted",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ManualHoliday": {
+      "title": "ManualHoliday",
+      "description": "Feriado personalizado activado manualmente por el usuario",
+      "type": "object",
+      "properties": {
+        "dateIso": {
+          "type": "string",
+          "maxLength": 20,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "holiday": {
+          "type": "boolean"
+        },
+        "label": {
+          "type": "string",
+          "maxLength": 150
+        },
+        "updatedAtMillis": {
+          "type": "integer"
+        },
+        "deleted": {
+          "type": "boolean"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["dateIso", "holiday", "label", "updatedAtMillis", "deleted", "updatedAt"]
+    },
+    "TariffConfig": {
+      "title": "TariffConfig",
+      "description": "Configuracion de tarifas, retencion y ciclo de liquidacion del usuario",
+      "type": "object",
+      "properties": {
+        "weekdayBaseClp": {
+          "type": "integer"
+        },
+        "weekendHolidayBaseClp": {
+          "type": "integer"
+        },
+        "skuValueClp": {
+          "type": "integer"
+        },
+        "minSkuCount": {
+          "type": "integer"
+        },
+        "retentionPercent": {
+          "type": "number"
+        },
+        "paymentPeriodType": {
+          "type": "string",
+          "enum": ["WEEKLY_MONDAY", "BIWEEKLY_1_15_16_END", "MONTHLY_1"]
+        },
+        "wizardCompleted": {
+          "type": "boolean"
+        },
+        "preferGrossProminent": {
+          "type": "boolean"
+        },
+        "updatedAtMillis": {
+          "type": "integer"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "weekdayBaseClp",
+        "weekendHolidayBaseClp",
+        "skuValueClp",
+        "minSkuCount",
+        "retentionPercent",
+        "paymentPeriodType",
+        "wizardCompleted",
+        "preferGrossProminent",
+        "updatedAtMillis",
+        "updatedAt"
+      ]
+    },
+    "WalletMovement": {
+      "title": "WalletMovement",
+      "description": "Movimiento de billetera del picker (ingreso, retiro o ajuste)",
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "enum": ["INGRESO", "RETIRO", "AJUSTE"]
+        },
+        "amountClp": {
+          "type": "integer"
+        },
+        "timestampMillis": {
+          "type": "integer"
+        },
+        "linkedPaymentSyncId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "discountClp": {
+          "type": "integer"
+        },
+        "netAmountClp": {
+          "type": "integer"
+        },
+        "updatedAtMillis": {
+          "type": "integer"
+        },
+        "deleted": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "type",
+        "amountClp",
+        "timestampMillis",
+        "updatedAtMillis",
+        "deleted",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ReceivedPayment": {
+      "title": "ReceivedPayment",
+      "description": "Registro de pago recibido asociado a un periodo de liquidacion",
+      "type": "object",
+      "properties": {
+        "amountClp": {
+          "type": "integer"
+        },
+        "timestampMillis": {
+          "type": "integer"
+        },
+        "dateIso": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 20,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "note": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "updatedAtMillis": {
+          "type": "integer"
+        },
+        "deleted": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "amountClp",
+        "timestampMillis",
+        "dateIso",
+        "note",
+        "updatedAtMillis",
+        "deleted",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/orders/{orderSyncId}": {
+      "schema": { "$ref": "#/entities/Order" },
+      "description": "Pedidos del picker aislados por usuario"
+    },
+    "/users/{userId}/daily_notes/{dateIso}": {
+      "schema": { "$ref": "#/entities/DailyNote" },
+      "description": "Notas diarias por fecha aisladas por usuario"
+    },
+    "/users/{userId}/bonuses/{bonusSyncId}": {
+      "schema": { "$ref": "#/entities/Bonus" },
+      "description": "Bonos manuales por dia o semana aislados por usuario"
+    },
+    "/users/{userId}/manual_holidays/{dateIso}": {
+      "schema": { "$ref": "#/entities/ManualHoliday" },
+      "description": "Feriados personalizados aislados por usuario"
+    },
+    "/users/{userId}/settings/{settingId}": {
+      "schema": { "$ref": "#/entities/TariffConfig" },
+      "description": "Documento unico tariff_config con preferencias y tarifas del usuario"
+    },
+    "/users/{userId}/wallet_movements/{movementSyncId}": {
+      "schema": { "$ref": "#/entities/WalletMovement" },
+      "description": "Movimientos de billetera aislados por usuario"
+    },
+    "/users/{userId}/received_payments/{paymentSyncId}": {
+      "schema": { "$ref": "#/entities/ReceivedPayment" },
+      "description": "Pagos recibidos aislados por usuario"
+    }
+  }
+}

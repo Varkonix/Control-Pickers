@@ -1,0 +1,344 @@
+PARTE 1: RESUMEN GENERAL, NAVEGACIÓN Y PANTALLAS
+1. Resumen general de la aplicación
+Nombre de la app: Control Pickers
+Propósito: Herramienta independiente de control financiero personal (diseñada con enfoque offline-first) para pickers de supermercados en Chile. Permite registrar pedidos realizados por turno, calcular ingresos brutos, retención tributaria y líquido estimado según tarifas diferenciadas por día hábil, fin de semana o feriado chileno (oficial o manual), registrar observaciones diarias y bonos adicionales, escanear boletas o capturas de pantalla mediante IA para autocompletar pedidos, consultar historial y métricas de rendimiento, exportar reportes en PDF o CSV, respaldar/restaurar en JSON y, opcionalmente, sincronizar en tiempo real con Firebase mediante inicio de sesión con Google.
+Secciones principales:
+Registro inicial (Wizard de configuración): Flujo de 4 pasos más pantalla de resumen que aparece solo la primera vez (mientras no se haya completado o saltado).
+Contenedor principal (MainShell): Barra superior fija de marca y tarifas activas (ControlPickersHeader) más navegación entre 3 pestañas:
+Hoy (pantalla principal de registro diario y lista del día).
+Historial (búsqueda, resumen semanal lunes–domingo y listado agrupado por fecha).
+Métricas (resumen del ciclo de liquidación vigente, navegador semanal deslizable con desglose diario, promedios por día de semana y turno, y marcas personales).
+Configuración (Ajustes): Pantalla independiente accesible desde el botón de engranaje en la cabecera superior.
+Cómo se navega entre secciones:
+Al iniciar la app, mientras se cargan los datos iniciales desde Room y DataStore, se muestra un indicador circular de carga centrado sobre el fondo gris azulado.
+Una vez cargados los datos, si el parámetro wizardCompleted es falso, la ruta inicial es el registro inicial (wizard). Al finalizarlo o tocar "Configurar después", navega a la pantalla principal (main) eliminando wizard de la pila de navegación (no se puede volver atrás al registro inicial).
+Si wizardCompleted es verdadero, la app inicia directamente en main.
+Dentro de main:
+Si el ancho disponible de pantalla es menor a 700 dp, se muestra una barra de navegación inferior (NavigationBar) con las 3 pestañas: Hoy, Historial y Métricas (en ese orden).
+Si el ancho disponible es mayor o igual a 700 dp, la barra inferior se reemplaza por un riel lateral izquierdo (NavigationRail) con las mismas 3 pestañas en el mismo orden.
+La cabecera superior (ControlPickersHeader) permanece visible arriba en las 3 pestañas.
+Desde cualquier pestaña de main, al tocar el botón circular de engranaje en la esquina superior derecha de la cabecera, se navega a la pantalla Configuración (settings). Desde allí se vuelve a main mediante la flecha superior izquierda o el botón/gesto atrás del sistema.
+2. Cabecera compartida de la pantalla principal
+Esta cabecera aparece siempre en la parte superior de las pestañas Hoy, Historial y Métricas.
+Bloque superior (banda oscura con degradado vertical):
+Izquierda:
+Recuadro redondeado con el logotipo gráfico de la app (descripción de accesibilidad: "Logotipo Control Pickers").
+Título principal: Control Pickers.
+Insignia tipo píldora junto al título: PICKER.
+Subtítulo debajo del título: "Control líquido · Ret. X%" (donde X es el porcentaje de retención configurado formateado en español de Chile, por ejemplo "15,25%").
+Derecha:
+Botón circular con ícono de engranaje (descripción: "Configuración"). Al tocarlo abre la pantalla Configuración.
+Tarjeta compacta de tarifas activas (superpuesta ligeramente sobre el borde inferior de la banda oscura):
+Fila 1:
+Etiqueta izquierda en mayúsculas: "TARIFAS ACTIVAS · <DÍA_DE_SEMANA> <DÍA> <MES_CORTO> · HH:mm HRS" usando la hora actual de Chile (America/Santiago), actualizada automáticamente cada cambio de día/minuto (ejemplo: "TARIFAS ACTIVAS · SÁBADO 28 NOV · 12:33 HRS").
+Chip derecho (solo visible cuando selectedEntryDate es distinta a liveDate, es decir, si se seleccionó otra fecha): "<día_corto> <día> <mes_corto> · Volver a hoy". Al tocarlo restablece la fecha activa de registro y la semana seleccionada a la fecha actual de Chile. (Nota: actualmente en la interfaz no existe ningún control para cambiar selectedEntryDate a otra fecha distinta de hoy desde la UI, aunque la lógica y el chip existen).
+Fila 2 (dos tarjetas informativas lado a lado, no interactivas):
+Tarjeta izquierda (ancho relativo 1.25; fondo ámbar si aplica tarifa de fin de semana/feriado, o gris claro si es día hábil): ícono de calendario, etiqueta "Festivo" (si existe un feriado oficial o manual con nombre), "Sáb / Dom / Fest." (si es fin de semana sin nombre de feriado) o "Lunes a Viernes" (si es día hábil), y a la derecha el monto base activo en CLP (ej. "$1.500" o "$2.000").
+Tarjeta derecha (ancho relativo 0.85): etiqueta "Por SKU" si el mínimo de SKU es 1, o "SKU (N+)" si el mínimo de SKU es N mayor a 1; separador vertical; y el valor por SKU en CLP (ej. "$100").
+Fila 3 (solo visible si la fecha activa tiene nombre de feriado oficial o manual):
+Texto en color ámbar: "Feriado activo: <nombre del feriado>".
+(Nota: la función onToggleGrossNet existe como parámetro de la cabecera y en el ViewModel, pero no hay ningún botón en la interfaz de cabecera ni en las tarjetas que la invoque).
+3. Pantalla 1: Registro inicial (Onboarding Wizard)
+Título en cabecera: "Bienvenido a Control Pickers"
+Subtítulo en cabecera:
+En pasos 1 a 4: "Ajuste inicial · Paso X de 4"
+En paso 5: "Resumen de tus parámetros"
+Barra de progreso: Indicador lineal debajo del subtítulo que marca 25% (paso 1), 50% (paso 2), 75% (paso 3) y 100% (pasos 4 y 5).
+Comportamiento del botón atrás del sistema: Si el usuario está en el paso 2, 3, 4 o 5, retrocede un paso; en el paso 1 no tiene efecto especial.
+Contenido por paso (dentro de una tarjeta blanca central, orden vertical):
+Paso 1:
+Título tarjeta: "Base por pedido en días hábiles (BRUTO)"
+Subtítulo: "Ingresa el monto base que recibes de lunes a viernes antes de sumar los artículos."
+Campo de texto numérico: etiqueta "Base hábil (
+", acepta solo dígitos (máximo 6). Valor inicial precargado: "1500".
+Fila de 4 chips rápidos debajo: "$1.500", "$2.000", "$2.400", "$3.000". Al tocar uno, reemplaza el texto del campo por ese número.
+Paso 2:
+Título tarjeta: "Base en fines de semana y festivos (BRUTO)"
+Subtítulo: "Define la tarifa base que aplica sábados, domingos y fechas especiales."
+Campo de texto numérico: etiqueta "Base Sáb/Dom/Fest (
+", acepta solo dígitos (máximo 6). Valor inicial precargado: "2000".
+Fila de 4 chips rápidos debajo: "$1.500", "$2.000", "$2.500", "$3.000". Al tocar uno, reemplaza el texto del campo por ese número.
+Paso 3:
+Título tarjeta: "Pago adicional por SKU (BRUTO)"
+Subtítulo: "Indica el valor de cada producto distinto y desde qué número de SKU comienza a sumarse."
+Campo 1 (numérico): etiqueta "Monto por SKU (
+", solo dígitos (máximo 5). Valor inicial: "100".
+Campo 2 (numérico): etiqueta "A partir del SKU # (1 = desde el primero)", placeholder "Ej: 1 o 6", solo dígitos (máximo 3). Valor inicial: "1".
+Recuadro informativo dinámico debajo:
+Si el SKU inicial es 1 (o inválido/menor): "Se sumarán $<monto> desde el 1° SKU."
+Si es mayor a 1 (ej. 6): "Los primeros <N-1> SKU quedan cubiertos en la base y se paga desde el SKU #<N>."
+Paso 4:
+Título tarjeta: "Retención y frecuencia de pago"
+Subtítulo: "Porcentaje descontado sobre tu bruto acumulado y la periodicidad de tus liquidaciones."
+Campo decimal: etiqueta "Retención tributaria (%)", placeholder "15.25", sufijo "%", acepta dígitos, punto y coma (máximo 6 caracteres). Valor inicial: "15.25".
+Etiqueta: "Ciclo de liquidación"
+Lista vertical de 3 tarjetas seleccionables con botón de radio (por defecto seleccionada la primera):
+"Semanal (desde el lunes)"
+"Ciclos 1–15 y 16–fin de mes"
+"Mensual (desde el 1)"
+Nota al pie: "Podrás modificar estos valores en cualquier momento desde Configuración."
+Paso 5 (Resumen):
+Título tarjeta: "Confirma tus parámetros"
+Subtítulo: "Verifica tus tarifas antes de comenzar a registrar pedidos."
+6 filas de resumen separadas por líneas divisorias:
+"Base L–V (Bruto)" -> monto formateado en CLP.
+"Base Sáb/Dom/Festivos (Bruto)" -> monto formateado en CLP.
+"Monto por SKU (Bruto)" -> monto formateado en CLP.
+"SKU inicial" -> "1 (desde el primero)" o "<N> (desde el SKU #<N>)".
+"Retención" -> porcentaje formateado (ej. "15,25%").
+"Ciclo de liquidación" -> título de la opción elegida.
+Recuadro informativo inferior: "También podrás sumar bonos adicionales o marcar festivos personalizados desde Configuración."
+Barra inferior fija del registro inicial:
+En pasos 1 a 4:
+Botón secundario "Atrás" (izquierda, visible solo desde el paso 2 en adelante): retrocede al paso anterior.
+Botón primario "Siguiente" (derecha, con flecha hacia adelante): avanza al siguiente paso. Solo está habilitado si los campos del paso actual son válidos (entero válido en pasos 1 y 2; entero válido en SKU y entero mayor o igual a 1 en SKU mínimo en paso 3; decimal válido en paso 4).
+Botón de texto centrado debajo: "Configurar después". Al tocarlo guarda los valores por defecto (1500, 2000, 100, 1, 15.25%, semanal lunes), marca wizardCompleted = true y lleva a la pantalla principal.
+En paso 5:
+Botón secundario "Atrás" (izquierda): vuelve al paso 4.
+Botón primario "Guardar y comenzar" (derecha, con ícono de check): guarda todos los valores ingresados (normalizando límites), marca wizardCompleted = true y lleva a la pantalla principal.
+4. Pantalla 2: Principal / Pestaña "Hoy"
+Lista vertical desplazable (LazyColumn) ordenada de arriba hacia abajo con los siguientes bloques:
+Bloque 1 — Tarjeta "Balance de Hoy":
+Fila superior:
+Título izquierdo: "Balance de Hoy".
+Píldora derecha: si hay pedidos hoy muestra "<N> pedido" (si N=1) o "<N> pedidos" (fondo ámbar); si no hay pedidos muestra "Jornada actual" (fondo gris).
+Fila central de montos (dos columnas):
+Columna izquierda: etiqueta "LÍQUIDO" y monto grande en verde esmeralda (ej. "$0", "$12.345").
+Columna derecha (alineada a la derecha): etiqueta "BRUTO" y monto mediano en gris pizarra.
+Pie de la tarjeta:
+Si hay al menos 1 pedido o algún bono del día:
+Divisor horizontal.
+Línea 1: "<totalSkus> SKUs · Prom: <avgNetPerOrderClp> líq./pedido" y, si hay bonos del día mayores a 0, añade " · Bonos <totalBonusesClp>".
+Línea 2: "Retención acumulada (<retentionPercentUsed>): -<retentionClp>".
+Si no hay pedidos ni bonos hoy:
+Texto: "Aún no registras pedidos hoy. Ingresa un pedido abajo para ver tu acumulado."
+Bloque 2 — Tarjeta "REGISTRAR PEDIDO":
+En orden vertical:
+Etiqueta superior izquierda: "REGISTRAR PEDIDO".
+Fila de 3 botones redondeados de selección de turno (opcional, alternables; tocar el seleccionado lo deselecciona):
+"AM"
+"PM"
+"FULL"
+Botón ancho "Leer boleta / captura" (con ícono de cámara). Se deshabilita mientras hay un escaneo en curso. Al tocarlo abre una hoja modal inferior (ModalBottomSheet) con título "Leer boleta o captura", subtítulo "Elige una imagen de tu galería o toma una foto para detectar el código de orden y contar los SKUs." y dos opciones:
+Opción 1: "Tomar foto con cámara" / "Fotografía la boleta o pantalla directamente". Verifica si existe permiso CAMERA; si está concedido abre la cámara del sistema guardando temporalmente un JPG en caché; si no, solicita el permiso en tiempo de ejecución. Al denegarlo muestra un mensaje en Snackbar.
+Opción 2: "Elegir captura desde galería" / "Selecciona una captura de pantalla o foto guardada". Abre el selector visual de imágenes del sistema (PickVisualMedia.ImageOnly, sin requerir permisos de almacenamiento).
+Banners condicionales del escáner de boletas (aparecen justo debajo del botón si aplican):
+Cargando: Indicador circular y texto "Leyendo boleta..." o "Reintentando lectura (X/3)...".
+Error: Caja roja con ícono de alerta, mensaje de error, botón X ("Cerrar error") que limpia el estado a Idle, y botón de texto "Reintentar" (visible si hay imagen previa guardada) que vuelve a ejecutar el análisis sobre la última imagen.
+Campos de texto del pedido (con guardado automático de borrador tras 250 ms de inactividad o al pausar/salir de la pestaña):
+Campo 1 (ancho completo): etiqueta "SG o número de orden (opcional)", placeholder "Ej: 123456789012", acepta solo dígitos, botón X ("Limpiar código de orden") cuando tiene texto.
+Fila de dos campos lado a lado:
+Izquierda (peso 1): etiqueta "SKUs", placeholder "Ej: 12", acepta solo dígitos (máximo 5), botón X ("Limpiar SKUs") cuando tiene texto.
+Derecha (peso 1.3): etiqueta "OBS (opcional)", placeholder "Nota", texto libre en una línea.
+Tarjeta colapsable "Productos detectados (<N>)" (solo visible cuando el escaneo termina en estado Success, expandida por defecto):
+Encabezado táctil: ícono de lista, título "Productos detectados (<N>)", subtítulo "Verifica el conteo · Toca para ocultar" (o "Toca para revisar la lista" si está colapsada), flecha arriba/abajo para expandir o colapsar, y botón X ("Descartar lista detectada") que limpia el resultado del escaneo (sin borrar los campos ya rellenados).
+Contenido al expandir: divisor y lista numerada con scroll vertical interno (máx. 170 dp de alto): "1. <producto>", "2. <producto>", etc. (o "Se detectaron X SKUs en la imagen." si la lista de nombres estuviera vacía).
+Píldora de previsualización en vivo (visible cuando el campo SKUs es un entero mayor a 0):
+Fondo verde suave (#ECFDF5), dos líneas:
+Línea 1 (verde #059669, negrita): "Base <appliedBaseClp> + <payableSkus> SKU = <estimatedNetClp> neto"
+Línea 2: "Bruto <grossClp> · Ret. est. (<retentionPercent>) -<estimatedRetentionClp>"
+Botón primario ancho "Agregar Pedido" (con ícono +): habilitado solo cuando SKUs > 0. Al tocarlo crea y guarda el pedido en la fecha activa (selectedEntryDate), limpia los campos de texto y el borrador guardado, reinicia el estado del escaneo a Idle (mantiene el turno seleccionado en memoria/borrador si estaba marcado), y muestra un Snackbar: "Pedido agregado ($<neto> neto est.)".
+Bloque 3 — Fila de botones de acción del día (2 botones lado a lado):
+Izquierda (peso 1.2): "📝 Obs. del día" (o "📝 Obs. del día ✓" en fondo ámbar si ya existe una nota guardada para ese día). Al tocarlo abre DailyNoteDialog.
+Derecha (peso 1): "+ Bono día" (con ícono de etiqueta). Al tocarlo abre BonusEditorDialog con ámbito inicial DAY para la fecha activa.
+Bloque 4 (condicional) — Banner de observación del día guardada:
+Solo visible si hay nota diaria no vacía. Tarjeta blanca con "📝 <texto de la nota>". Al tocarla abre DailyNoteDialog para editarla.
+Bloque 5 (condicional) — Tarjetas de bonos del día:
+Una tarjeta ámbar por cada bono de ámbito DAY de esa fecha:
+Título: "Bono: <title>"
+Subtítulo: "Bruto (afecto a retención)" o "Neto directo"
+Monto a la derecha: "+$<amountClp>"
+Botón lápiz ("Editar bono"): abre BonusEditorDialog precargado.
+Botón X ("Eliminar bono"): elimina directamente el bono (sin diálogo de confirmación) y muestra Snackbar "Bono eliminado".
+Bloque 6 — Listado de pedidos del día:
+Si no hay pedidos hoy: tarjeta blanca vacía con ícono de bolsa, "Sin pedidos registrados hoy." y "Ingresa los SKUs arriba para comenzar.".
+Si hay pedidos hoy:
+Encabezado de sección: "PEDIDOS DEL DÍA (<N>)".
+Tarjetas OrderItemCard ordenadas cronológicamente (ascendente por fecha, timestamp e id). Cada tarjeta contiene:
+Barra vertical izquierda de color (5 dp de ancho): ámbar si el pedido tuvo tarifa de fin de semana/feriado o turno PM/FULL; azul pizarra en otro caso.
+Bloque izquierdo:
+Fila título: "Pedido #<correlativo>" y, si tiene turno asignado, insignia ámbar con "AM", "PM" o "FULL".
+Línea detalle: "[Orden <orderCode> · ]<skuCount> SKUs · <hora 12h>" (ej. "Orden 12345 · 14 SKUs · 3:15 p. m.").
+Si tiene observación: "Nota: <note>" (máximo 1 línea con puntos suspensivos).
+Bloque centro-derecha (alineado a la derecha):
+Línea superior: "Bruto $<grossClp>" (gris).
+Línea inferior: "$<estimatedNetClp>" (verde esmeralda, negrita).
+Bloque derecho (dos botones circulares):
+Botón amarillo con lápiz ("Editar pedido #N"): abre EditOrderDialog.
+Botón rojo con X ("Eliminar pedido #N"): abre DeleteConfirmDialog con el mensaje "¿Seguro que deseas eliminar este pedido de <skuCount> SKUs (<neto> neto)?".
+5. Pantalla 3: Pestaña "Historial"
+Lista vertical desplazable (LazyColumn) ordenada de arriba hacia abajo:
+Bloque 1 — Dos barras de búsqueda instantánea:
+Campo 1: placeholder "🔍 Buscar por SG o N° de orden", ícono lupa a la izquierda, botón X ("Limpiar búsqueda de orden") a la derecha si hay texto. Filtra en tiempo real los días y pedidos por orderCode (insensible a mayúsculas/minúsculas).
+Campo 2: placeholder "📝 Buscar por nota", botón X ("Limpiar búsqueda de nota") a la derecha si hay texto. Filtra en tiempo real por coincidencia en order.note o en dailyNote.note.
+Bloque 2 — Tarjeta oscura destacada "PERÍODO EN CURSO" (degradado SlateDeep -> SlatePrimary -> SlateElevated):
+Fila superior: etiqueta "PERÍODO EN CURSO" (izquierda) e insignia "Corte Lunes–Domingo" (derecha).
+Navegador semanal:
+Botón/caja izquierda con "📅 <dd mes> – <dd mes> ›" (ej. "📅 23 nov – 29 nov ›"). Al tocarlo abre ChileDatePickerModal; al elegir cualquier fecha selecciona la semana (lunes) correspondiente.
+Botón flecha izquierda ("Semana anterior"): retrocede 7 días (monday.plusDays(-7)).
+Botón flecha derecha ("Semana siguiente"): avanza 7 días (monday.plusDays(7)), deshabilitado si ya está en la semana actual o posterior.
+Montos de la semana seleccionada:
+Etiqueta: "LÍQUIDO ACUMULADO"
+Monto grande blanco: "$<totalNetClp>"
+Subtítulo: "Bruto <totalGrossClp> · Ret. (<retentionPercentUsed>) -<retentionClp>[ · Bonos <totalBonusesClp>]"
+Barra de progreso semanal:
+Texto: "7 días · Promedio <avgNetPerWorkedDayClp> líquido por día trabajado"
+Barra lineal (progressDaysElapsed / 7f, donde progressDaysElapsed es 7 para semanas pasadas, 0 para futuras y el día de la semana 1..7 para la semana en curso).
+Pie de barra: "Día <progressDaysElapsed> de 7" (izquierda) y "<orderCount> pedidos · <workedDaysCount> días trab." (derecha).
+Bloque 3 — Encabezado de días y acceso a fecha pasada:
+Izquierda: "DÍAS REGISTRADOS".
+Derecha: botón de texto con ícono de calendario "Agregar en fecha anterior". Al tocarlo abre ChileDatePickerModal; al elegir una fecha abre AddOrderForDateDialog para insertar un pedido directamente en esa fecha (y luego expande ese día en el historial).
+Bloque 4 — Listado de días registrados:
+Si no hay resultados: tarjeta blanca con "Sin coincidencias para tu búsqueda." (si hay filtros activos) o "Aún no hay jornadas registradas." (si no hay filtros).
+Si hay días (ordenados del más reciente al más antiguo; solo muestra días con al menos 1 pedido, bono diario o nota diaria):
+Tarjeta blanca colapsable/expandible por fecha. Al tocar la cabecera del día alterna entre expandido y contraído (solo un día expandido a la vez):
+Cabecera del día:
+Fecha completa: ej. "Sábado 28/11/2026" + insignia ámbar con el nombre del feriado si holidayName != null.
+Línea resumen:
+Si tiene pedidos: "<N> pedido(s) · <totalSkus> SKUs · Prom: <avgNetPerOrderClp> líq."
+Si no tiene pedidos pero sí bonos: "Solo bonos adicionales (<totalBonusesClp>)"
+Si solo tiene nota: "Sin pedidos registrados"
+Si totalGrossClp > 0: "Bruto <totalGrossClp> · Ret. -<retentionClp>[ · Bonos +<totalBonusesClp>]"
+Si tiene nota diaria: "📝 <nota>" (1 línea truncada).
+Columna derecha: monto "<totalNetClp>" en verde esmeralda, debajo etiqueta "Líquido", y flecha expandir/contraer.
+Contenido al expandir:
+Divisor y fila de 3 botones de acción para ese día:
+"+ Pedido": abre AddOrderForDateDialog para esa fecha.
+"📝 Obs. día": abre DailyNoteDialog para esa fecha.
+"+ Bono": abre BonusEditorDialog con ámbito DAY para esa fecha.
+Si existen bonos diarios en esa fecha: lista de chips ámbar "Bono: <title>" / "+<amountClp>" (no tienen botones de editar/borrar en esta vista, solo en Hoy y Configuración).
+Lista de OrderItemCard del día, con sus botones de Editar (EditOrderDialog) y Eliminar (DeleteConfirmDialog con mensaje "¿Eliminar este pedido de <skuCount> SKUs?").
+6. Pantalla 4: Pestaña "Métricas"
+Lista vertical desplazable (LazyColumn) ordenada de arriba hacia abajo:
+Bloque 1 — Tarjeta "RESUMEN DE PAGO":
+Fila superior: "RESUMEN DE PAGO" (izquierda) y píldora con el tipo de ciclo activo (periodType.shortLabel: "Semanal (Lunes–Domingo)", "Ciclos 1–15 / 16–fin" o "Mensual (día 1–fin)").
+Subtítulo con la etiqueta del ciclo vigente:
+Semanal: "Semanal: <dd mes> – <dd mes>"
+Quincenal 1–15 / 16–fin: "Ciclo activo: 1 <mes> – 15 <mes>" o "Ciclo activo: 16 <mes> – <último_día> <mes>"
+Mensual: "Ciclo mensual: 1 <mes> – <último_día> <mes>"
+Caja destacada verde (#ECFDF5):
+Izquierda: "Neto a recibir" y debajo "<orderCount> pedido(s) · <totalSkus> SKUs · <workedDaysCount> día(s) trab."
+Derecha: monto grande verde "<netClp>".
+Desglose en filas:
+"Pedidos (bruto)" -> <ordersGrossClp>
+(Solo si totalBonusesClp > 0):
+"Bonos (bruto + neto)" o "Bonos (afectos a retención)" o "Bonos (neto directo)" -> +<totalBonusesClp> (en ámbar)
+"Total bruto del ciclo" -> <grossClp>
+"Retención (<retentionPercentUsed>)" -> -<retentionClp>
+Si workedDaysCount > 0: divisor y pie "Promedio ciclo: <avgNetPerWorkedDayClp> neto/día · <avgNetPerOrderClp> neto/pedido".
+Bloque 2 — Tarjeta Navegador Semanal Deslizable (HorizontalPager):
+Encabezado con flecha izquierda ("Semana anterior"), texto central "<dd mes> – <dd mes>" + subtítulo "Desliza para cambiar de semana", y flecha derecha ("Semana siguiente"). Tocar las flechas o deslizar horizontalmente cambia la semana sincronizándola con selectedWeekMonday (compartido con la pestaña Historial). El rango de páginas disponibles va desde el lunes del pedido más antiguo (o 25 semanas atrás desde el lunes actual si es anterior/no hay pedidos) hasta el lunes de la semana actual.
+Contenido de cada página semanal:
+Etiqueta "Neto a recibir (semana)", monto grande verde "<totalNetClp>".
+"Bruto <totalGrossClp> · Ret. (<retentionPercentUsed>) -<retentionClp>"
+Si totalBonusesClp > 0: "Incluye bonos: +<totalBonusesClp>" (en ámbar).
+"7 días del período · Promedio <avgNetPerWorkedDayClp> por día trabajado"
+Etiqueta "DESGLOSE DÍA POR DÍA (LUNES A DOMINGO)".
+7 filas fijas (Lunes a Domingo): nombre del día y fecha corta ("Lunes 23 nov"), subtítulo ("<N> pedido(s) · <skus> SKUs", "Solo bonos adicionales", o "Sin pedidos"), y monto neto a la derecha ("$0" en gris si no hubo actividad, o el neto en verde si hubo pedidos o bonos).
+Bloque 3 — Tarjeta "Rendimiento Promedio":
+Título "Rendimiento Promedio" y subtítulo "Líquido promedio por jornada trabajada según tu historial completo."
+Subsección "Por día de la semana":
+Si no hay días con pedidos: caja gris "Aún sin datos suficientes".
+Si hay datos: 7 barras horizontales (Lun, Mar, Mié, Jue, Vie, Sáb, Dom) proporcionales al mayor promedio neto diario, mostrando a la derecha el promedio en CLP (o "—" si no se ha trabajado ese día).
+Divisor.
+Subsección "Por turno":
+Si ningún pedido tiene turno asignado: caja gris "Aún sin datos suficientes (marca AM, PM o FULL al registrar pedidos)".
+Si hay datos: 3 tarjetas lado a lado (AM, PM, FULL), mostrando dentro el promedio neto por día trabajado para ese turno (o "—" si tiene 0 pedidos) y debajo "<N> ped.".
+Bloque 4 — Tarjeta "Marcas Personales":
+Título en ámbar: "Marcas Personales".
+3 filas separadas por divisores (muestran "Sin registros aún" si no hay datos):
+"Mejor día" -> "$<neto> · <dia_corto> <fecha_corta>"
+"Más pedidos en un día" -> "<cantidad> · <dia_corto> <fecha_corta>"
+"Pedido con más SKUs" -> "<N> SKUs · <dia_corto> <fecha_corta>[ · Orden <orderCode>]"
+7. Pantalla 5: Ajustes / "Configuración"
+Cabecera fija: Botón flecha izquierda ("Volver"), título "Configuración", subtítulo "Tarifas, liquidación, bonos y copias de respaldo".
+Barra inferior fija: Botón ancho "Guardar cambios" (con ícono de disquete). Habilitado solo si todos los campos numéricos de tarifas y retención son válidos.
+Al tocar "Guardar cambios":
+Si cambió cualquier tarifa (weekdayBaseClp, weekendHolidayBaseClp, skuValueClp, minSkuCount o retentionPercent con diferencia mayor a 0.0001), abre el diálogo SkuTariffApplyScopeDialog para preguntar si aplicar solo a futuros pedidos o recalcular todos los existentes.
+Si solo cambió el ciclo de pago (o nada cambió), guarda directamente, muestra Snackbar "Configuración guardada" y cierra la pantalla de Configuración.
+Tarjetas desplazables de arriba hacia abajo:
+Tarjeta "TARIFAS BASE Y POR SKU (BRUTO CLP)":
+Campo **"Base lunes a viernes (
+`, solo dígitos, máx. 6).
+Campo **"Base sábado, domingo y festivos (
+`, solo dígitos, máx. 6).
+Fila con dos campos lado a lado: **"Valor por SKU (
+`, máx. 5 dígitos) y "SKU mínimo" (máx. 3 dígitos; marca error visual si es nulo o menor a 1).
+Caja de vista previa dinámica:
+Si SKU mínimo < 1 o vacío: "Ingresa un SKU mínimo entero igual o mayor a 1." (fondo rojo).
+Si SKU mínimo == 1: "Paga $<skuValue> desde el 1er producto."
+Si SKU mínimo > 1: "Primeros <N-1> productos incluidos en la base; paga $<skuValue> desde el producto #<N>."
+Nota al pie: "Al guardar cambios de tarifa, podrás elegir aplicarlos solo a futuros pedidos o recalcular todos los registros."
+Tarjeta "RETENCIÓN Y CICLO DE LIQUIDACIÓN":
+Campo "Retención tributaria sobre bruto (%)" (sufijo %, acepta dígitos, . y ,, máx. 6).
+3 opciones con RadioButton:
+"Semanal (desde el lunes)"
+"Ciclos 1–15 y 16–fin de mes"
+"Mensual (desde el 1)"
+Texto inferior: "Período vigente: <resumen del ciclo activo>".
+Tarjeta "DÍAS FESTIVOS PERSONALIZADOS":
+Fila superior: etiqueta "DÍAS FESTIVOS PERSONALIZADOS" y botón selector de fecha con ícono de calendario mostrando la fecha objetivo (inicialmente selectedEntryDate, ej. "sáb 28 nov"). Al tocar el botón abre ChileDatePickerModal.
+Fila inferior: etiqueta "Aplicar tarifa de feriado", descripción contextual (indica si la fecha elegida ya es feriado legal en Chile con su nombre, si es fin de semana, si ya está activada manualmente o texto para activarla) y un interruptor (Switch). Al cambiar el Switch, guarda o elimina inmediatamente el feriado manual en Room/Firestore sin necesidad de tocar "Guardar cambios" y muestra Snackbar ("Día marcado como festivo" o "Marca de festivo removida").
+Tarjeta "BONOS E INCENTIVOS MANUALES" + lista de bonos:
+Cabecera: "BONOS E INCENTIVOS MANUALES", subtítulo "Registra metas cumplidas, mínimos asegurados o extras por jornada" y botón "+ Agregar" (abre BonusEditorDialog con ámbito inicial DAY y fecha selectedEntryDate).
+Si no hay bonos: "Aún no has agregado bonos adicionales."
+Si hay bonos: lista de tarjetas ámbar por cada bono existente en todo el historial, mostrando título, ámbito ("Semana del <yyyy-MM-dd>" o "Fecha <yyyy-MM-dd>"), tipo ("Bruto" o "Neto directo"), monto "+$<amountClp>", botón lápiz ("Editar bono") y botón tacho de basura ("Eliminar bono").
+Tarjeta "Reportes y Copias de Seguridad":
+Subtítulo: "Genera informes detallados para tu control personal o guarda una copia íntegra de tu historial en tu dispositivo."
+Botón primario "Exportar reporte (PDF / CSV)" -> abre ExportOptionsDialog.
+Fila de 2 botones secundarios:
+"Respaldar datos (JSON)" -> abre el selector del sistema para crear archivo ControlPickers_Respaldo_<yyyy-MM-dd>.json.
+"Restaurar copia" -> abre el selector de archivos del sistema (application/json, text/plain, */*); al elegir un JSON válido abre RestoreConfirmDialog.
+Texto de estado inferior: "Último respaldo: <fecha y hora>" o "Aún no has creado un respaldo."
+Tarjeta "Sincronización":
+Cabecera: ícono de estado en la nube (CloudOff, Sync o CloudDone) + título "Sincronización".
+Si NO ha iniciado sesión:
+Texto: "Opcional: inicia sesión con Google para respaldar y sincronizar tus pedidos, notas, bonos y tarifas en tiempo real entre dispositivos. Si no inicias sesión, todo sigue guardándose solo en este teléfono."
+Botón primario "Iniciar sesión con Google" (mientras conecta muestra spinner y "Conectando con Google...").
+Si SÍ ha iniciado sesión:
+Caja informativa con nombre y/o correo de la cuenta (o "Cuenta de Google conectada"), estado actual de sincronización (statusDetail o fase: "Verificando cambios en la nube...", "Sincronizando cambios...", "Esperando confirmación para combinar datos", "Error al sincronizar", "Sin internet · Los cambios locales se subirán al reconectar", o "Sincronización en tiempo real activa"), y si existe fecha previa: "Última sincronización: <fecha y hora>".
+Fila de 2 botones:
+"Sincronizar ahora" (deshabilitado durante CHECKING o SYNCING).
+"Cerrar sesión" (cierra sesión en Credential Manager y Firebase Auth y muestra Snackbar "Sesión cerrada. La app sigue guardando todo localmente.").
+Si hay errorMessage, lo muestra debajo en texto rojo.
+Aviso legal discreto al pie (texto centrado):
+"Control Pickers es una herramienta independiente de control financiero personal. No está afiliada, asociada ni respaldada por Zubale, Walmart ni cadenas de supermercados."
+8. Diálogos modales existentes en la app
+EditOrderDialog ("Editar pedido"):
+Campos: "SG o número de orden (opcional)" (con botón X), fila con "SKUs" (con botón X), "Hora (0-23)" (2 dígitos) y "Min" (2 dígitos), "OBS (opcional)", etiqueta "Turno (opcional)" y 3 chips AM, PM, FULL.
+Botones: "Cancelar" y "Guardar" (habilitado si SKUs > 0).
+AddOrderForDateDialog ("Agregar pedido · <día fecha>"):
+Mismos campos que EditOrderDialog (hora inicial por defecto "14", minuto "00", etiqueta de hora "Hora"), chips AM, PM, FULL.
+Botones: "Cancelar" y "Agregar" (habilitado si SKUs > 0).
+DeleteConfirmDialog:
+Título y mensaje variables, botón "Cancelar" y botón rojo "Eliminar".
+DailyNoteDialog ("Obs. del día · <día fecha>"):
+Campo multilínea (3–5 líneas) con etiqueta "Nota de la jornada" y placeholder "Ej: Alta demanda en lácteos, bono horario aplicado...".
+Botones: "Cancelar" y "Guardar nota" (si se guarda vacío o solo espacios, elimina la nota del día).
+BonusEditorDialog ("Agregar bono adicional" / "Editar bono"):
+Selector de ámbito (2 chips): "Bono del día" (DAY) y "Bono semanal" (WEEK).
+4 chips rápidos de concepto: "Bono horario", "Asegurado", "Bono fin de semana", "Incentivo meta".
+Campo "Concepto del bono" (placeholder "Ej: Bono horario PM").
+Campo "Monto ($ CLP)" (placeholder "Ej: 5000", solo dígitos, máx. 7).
+Fila con interruptor (Switch): "Afecto a retención (Bruto)" y subtítulo dinámico "Se descontará la retención %" o "Se suma directo al líquido".
+Campo "Nota (opcional)".
+Botones: "Cancelar" y "Guardar bono" (habilitado si el concepto no está vacío y el monto es mayor a 0).
+ChileDatePickerModal:
+Calendario estándar Material 3 (DatePickerDialog) con botones "Cancelar" y "Elegir fecha".
+ExportOptionsDialog ("Exportar reporte"):
+Sección "Formato del archivo": chips "PDF (Reporte)" (por defecto) y "CSV / Excel".
+Sección "Rango de datos": 3 chips de ancho completo: "Semana actual (L–D)" (por defecto), "Semana seleccionada (<rango>)" y "Historial completo".
+Botones: "Cancelar" y "Guardar archivo" (abre selector de guardado del sistema).
+RestoreConfirmDialog ("¿Restaurar respaldo?"):
+Muestra resumen del archivo JSON: cantidad de pedidos, notas diarias, bonos, fecha de respaldo y tarifas incluidas (L-V y S-D/Fest).
+Botones: "Cancelar" y "Sí, restaurar".
+SkuTariffApplyScopeDialog ("¿Cómo deseas aplicar este cambio de SKU?" / "¿Cómo deseas aplicar este cambio de tarifa?"):
+Muestra la nueva regla ($<skuValue> por SKU a partir del producto #<minSku>) y resumen (Base L–V ... · Sáb/Dom/Fest ... · Retención ...).
+Dos tarjetas seleccionables:
+"Solo los futuros": "No modifica tus pedidos anteriores; aplica esta regla solo a los nuevos pedidos que registres."
+"Cambiar todos": "Recalcula todos tus pedidos ya guardados usando este nuevo valor y cantidad mínima de SKU."
+Botón: "Cancelar".
+SyncConflictConfirmDialog ("Confirmar combinación de datos"):
+Aparece en el primer enlace con Google si la nube tiene cambios más recientes que sobrescribirían o borrarían datos locales. Lista los conteos de subida, inserción, sobrescritura local, borrado local y/o cambio de tarifas.
+Botones: "Cancelar sin cambiar datos" (cierra sesión sin tocar datos locales) y "Sí, sincronizar".
+BackupMenuDialog: Existe definido en CommonDialogs.kt (título "Respaldo JSON" con botones "Exportar copia de seguridad (.json)" y "Restaurar desde archivo (.json)"), pero no es invocado desde ninguna pantalla actual (Configuración llama directamente a los lanzadores de archivo).

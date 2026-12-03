@@ -1,0 +1,6 @@
+{
+  "name": "Control Pickers",
+  "description": "Herramienta independiente de control financiero personal offline-first para pickers de supermercados en Chile.",
+  "requestFramePermissions": ["camera"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

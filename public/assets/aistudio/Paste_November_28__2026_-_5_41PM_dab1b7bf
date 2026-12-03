@@ -1,0 +1,346 @@
+PARTE 2: LÓGICA DE DATOS, CÁLCULOS, ESCANEO GEMINI, FIREBASE Y DISEÑO
+1. Almacenamiento local y estructura de datos
+La aplicación funciona offline-first combinando una base de datos SQLite local mediante Room (archivo control_pickers.db, versión 2) y preferencias clave-valor mediante DataStore Preferences (archivo control_pickers_prefs).
+1.1 Tablas en Room (control_pickers.db)
+Tabla orders (índices en dateIso, timestampMillis, y índice único en syncId):
+id: entero largo (Long), clave primaria autogenerada localmente.
+dateIso: texto (String), fecha local en Chile con formato yyyy-MM-dd.
+timestampMillis: entero largo (Long), marca temporal en milisegundos epoch.
+orderCode: texto (String, por defecto vacío), código SG o número de orden (solo dígitos desde la UI).
+skuCount: entero (Int), cantidad de SKUs del pedido.
+note: texto (String, por defecto vacío), observación del pedido.
+shift: texto anulable (String?, por defecto nulo), valores posibles "AM", "PM", "FULL" o null.
+appliedBaseClp: entero (Int), tarifa base en CLP congelada en el pedido al momento de crearlo o recalcularlo.
+appliedSkuValueClp: entero (Int), tarifa por SKU en CLP congelada en el pedido.
+appliedMinSku: entero (Int), SKU mínimo desde el cual se cobra adicional, congelado en el pedido.
+appliedRetentionPercent: decimal (Double), porcentaje de retención congelado en el pedido.
+isHolidayOrWeekend: booleano (Boolean), indica si al pedido se le aplicó tarifa de fin de semana/feriado.
+grossClp: entero (Int), monto bruto calculado del pedido en CLP.
+estimatedRetentionClp: entero (Int), retención estimada individual del pedido en CLP.
+estimatedNetClp: entero (Int), líquido estimado individual del pedido en CLP.
+syncId: texto (String), UUID único generado al crear el pedido; usado como ID de documento en Firestore.
+updatedAtMillis: entero largo (Long), fecha de última modificación en epoch ms para resolución de conflictos.
+Tabla daily_notes:
+dateIso: texto (String), clave primaria en formato yyyy-MM-dd.
+note: texto (String), contenido de la observación del día.
+updatedAtMillis: entero largo (Long), epoch ms de última actualización.
+Tabla bonuses (índice único en syncId):
+id: entero largo (Long), clave primaria autogenerada.
+scopeType: texto (String), "DAY" o "WEEK".
+targetKey: texto (String), fecha yyyy-MM-dd si es "DAY", o fecha yyyy-MM-dd del lunes de la semana si es "WEEK".
+title: texto (String), concepto o nombre del bono.
+amountClp: entero (Int), monto en CLP.
+isGross: booleano (Boolean, por defecto false), true si es bruto afecto a retención, false si se suma directo al líquido.
+note: texto (String, por defecto vacío).
+createdAtMillis: entero largo (Long), epoch ms de creación.
+syncId: texto (String), UUID único para sincronización.
+updatedAtMillis: entero largo (Long), epoch ms de última actualización.
+Tabla manual_holidays:
+dateIso: texto (String), clave primaria yyyy-MM-dd.
+isHoliday: booleano (Boolean, por defecto true).
+label: texto (String, por defecto "Feriado especial").
+updatedAtMillis: entero largo (Long).
+Tabla sync_tombstones (clave primaria compuesta entityType + syncId):
+entityType: texto (String), constantes "ORDER", "DAILY_NOTE", "BONUS", "MANUAL_HOLIDAY".
+syncId: texto (String), syncId (para pedidos/bonos) o dateIso (para notas/feriados).
+deletedAtMillis: entero largo (Long), epoch ms del borrado local o remoto para evitar que reaparezcan elementos eliminados al sincronizar.
+1.2 Preferencias en DataStore (control_pickers_prefs)
+Campos de TariffConfig y sus valores por defecto:
+weekday_base_clp (weekdayBaseClp): entero, defecto 1500.
+weekend_holiday_base_clp (weekendHolidayBaseClp): entero, defecto 2000.
+sku_value_clp (skuValueClp): entero, defecto 100.
+min_sku_count (minSkuCount): entero, defecto 1 (siempre forzado mínimo a 1).
+retention_percent (retentionPercent): decimal Double, defecto 15.25.
+payment_period_type (paymentPeriodType): texto, defecto "WEEKLY_MONDAY". Valores: "WEEKLY_MONDAY", "BIWEEKLY_1_15_16_END", "MONTHLY_1".
+wizard_completed (wizardCompleted): booleano, defecto false.
+last_backup_millis (lastBackupMillis): entero largo anulable, defecto null.
+prefer_gross_prominent (preferGrossProminent): booleano, defecto false (actualmente no existe control en UI que lo alterne, aunque se persiste y sincroniza).
+tariff_updated_at_millis (updatedAtMillis): entero largo, defecto 0.
+Otros campos en DataStore:
+Estado de sincronización: synced_user_uid (String?), last_cloud_sync_millis (Long?).
+Borrador del formulario de pedido (OrderFormDraft): draft_shift (String?), draft_order_code (String), draft_sku_text (String), draft_note (String).
+2. Reglas de negocio, calendario chileno y fórmulas de cálculo
+2.1 Zona horaria, formato y reloj en vivo
+Zona horaria fija: America/Santiago para todas las fechas, cortes de medianoche, ciclos de pago, horas y timestamps.
+Locale: es-CL.
+Formato de moneda CLP: Separador de miles con punto (.), sin decimales, prefijo $ (ej. $1.500, o -$1.500 si fuera negativo).
+Formato de porcentajes: Hasta 2 decimales redondeados al centésimo, usando coma decimal, eliminando ceros y coma final si es entero (ej. 15.25 -> "15,25%"; 15.0 -> "15%"; 15.50 -> "15,5%").
+Actualización a medianoche: Un ticker en segundo plano recalcula la fecha actual cada 30 segundos o al llegar exactamente a las 00:00:00.100 en America/Santiago, y al reanudar la app (ON_RESUME). Si cruza medianoche y el usuario estaba viendo el día anterior o la semana anterior, actualiza automáticamente selectedEntryDate al nuevo hoy y selectedWeekMonday al nuevo lunes.
+2.2 Calendario de feriados de Chile (ChileCalendar)
+Una fecha aplica tarifa de fin de semana/feriado (usesHolidayWeekendTariff = true) si se cumple cualquiera de estas tres condiciones:
+Fin de semana: Sábado (día ISO 6) o Domingo (día ISO 7), calculado con el algoritmo de Sakamoto (1 = Lunes .. 7 = Domingo).
+Feriado manual: La fecha yyyy-MM-dd existe en manual_holidays con isHoliday = true. Si no es feriado oficial, recibe el nombre "Festivo manual".
+Feriado oficial de Chile calculado dinámicamente por año:
+Fijos:
+01-01: "Año Nuevo"
+05-01: "Día Nacional del Trabajo"
+05-21: "Día de las Glorias Navales"
+07-16: "Virgen del Carmen"
+08-15: "Asunción de la Virgen"
+09-18: "Independencia Nacional"
+09-19: "Glorias del Ejército"
+10-31: "Día de las Iglesias Evangélicas y Protestantes"
+11-01: "Día de Todos los Santos"
+12-08: "Inmaculada Concepción"
+12-25: "Navidad"
+Semana Santa (algoritmo gregoriano Meeus/Jones/Butcher para Domingo de Pascua):
+Pascua - 2 días: "Viernes Santo"
+Pascua - 1 día: "Sábado Santo"
+Solsticio de invierno ("Día Nacional de los Pueblos Indígenas"):
+20 de junio en años 2024, 2025, 2028; 21 de junio en el resto de los años.
+Traslados por Ley 19.668 (aplicados a 29 de junio "San Pedro y San Pablo" y 12 de octubre "Encuentro de Dos Mundos"):
+Si cae martes (2): se mueve al lunes anterior (-1 día).
+Si cae miércoles (3): se mueve al lunes anterior (-2 días).
+Si cae jueves (4): se mueve al lunes anterior (-3 días).
+Si cae viernes (5): se mueve al lunes siguiente (+3 días).
+Si cae lunes, sábado o domingo: permanece en su fecha.
+Feriado adicional Fiestas Patrias (Ley 20.983):
+Si el 18 de septiembre cae martes (2): se agrega el 17 de septiembre como "Feriado Fiestas Patrias".
+Si el 18 de septiembre cae miércoles (3): se agrega el 20 de septiembre como "Feriado Fiestas Patrias".
+Si el 18 de septiembre cae sábado (6): se agrega el 17 de septiembre como "Feriado Fiestas Patrias".
+2.3 Fórmulas de cálculo por pedido
+Dado un pedido con skuCount (entero >= 1), isHolidayOrWeekend y una configuración (weekdayBaseClp, weekendHolidayBaseClp, skuValueClp, minSkuCount, retentionPercent):
+Base aplicada (appliedBaseClp): Si isHolidayOrWeekend es verdadero, usa weekendHolidayBaseClp; si es falso, usa weekdayBaseClp.
+SKUs pagables (payableSkus): max(0, skuCount - (minSkuCount - 1)).
+Ejemplo: si minSkuCount = 1 y skuCount = 10, payableSkus = 10. Si minSkuCount = 6 y skuCount = 10, payableSkus = 5 (del SKU #6 al #10). Si minSkuCount = 6 y skuCount = 4, payableSkus = 0.
+Extra por SKU (skuExtraClp): payableSkus * skuValueClp.
+Bruto del pedido (grossClp): appliedBaseClp + skuExtraClp.
+Retención estimada del pedido (estimatedRetentionClp): roundToInt(grossClp * (retentionPercent / 100.0)) (redondeo al entero más cercano).
+Líquido estimado del pedido (estimatedNetClp): grossClp - estimatedRetentionClp.
+2.4 Fórmulas de cálculo acumulado (Día, Semana y Ciclo de Pago)
+A nivel agregado (un día, una semana lunes–domingo, o un ciclo de pago), la app no suma los redondeos individuales de cada pedido; en su lugar aplica calculateRetention sobre el bruto imponible acumulado:
+Bruto de pedidos (ordersGross): Suma de grossClp de todos los pedidos del rango.
+Bonos brutos (grossBonuses): Suma de amountClp de bonos del rango con isGross == true.
+Bonos netos directos (directNetBonuses): Suma de amountClp de bonos del rango con isGross == false.
+Bruto imponible (taxableGross): ordersGross + grossBonuses.
+Retención acumulada (retentionClp) y porcentaje efectivo (effectivePercent):
+Si no hay pedidos: retentionClp = roundToInt(grossBonuses * (fallbackRetentionPercent / 100.0)) y effectivePercent = fallbackRetentionPercent.
+Si todos los pedidos del rango tienen el mismo appliedRetentionPercent: retentionClp = roundToInt(taxableGross * (appliedRetentionPercent / 100.0)) y effectivePercent = appliedRetentionPercent.
+Si hay pedidos con distintas tasas históricas de retención: agrupa grossClp de pedidos por cada appliedRetentionPercent; suma grossBonuses al grupo de la tasa del pedido cronológicamente más reciente del rango; calcula roundToInt(groupGross * (pct / 100.0)) por cada grupo y los suma; effectivePercent = (totalRetention * 100.0) / taxableGross (o la tasa más reciente si taxableGross == 0).
+Total bruto (totalGrossClp): taxableGross + directNetBonuses.
+Total líquido (totalNetClp): (taxableGross - retentionClp) + directNetBonuses.
+Total bonos (totalBonusesClp): grossBonuses + directNetBonuses.
+Reglas específicas por ámbito:
+Día (DaySummary): Incluye pedidos de ese dateIso, bonos con scopeType == "DAY" y targetKey == dateIso, y la nota diaria de dateIso. Promedio por pedido: roundToInt(totalNetClp / orders.size) (o 0 si no hay pedidos).
+Semana (WeekSummary): Siempre es lunes a domingo ISO-8601 (weekMonday() a weekSunday()). Incluye pedidos de los 7 días, bonos DAY de esos 7 días y bonos WEEK cuyo targetKey sea el dateIso del lunes.
+workedDaysCount: cantidad de días de la semana que tienen orderCount > 0 o totalBonusesClp > 0 (las notas diarias solas NO cuentan como día trabajado).
+avgNetPerWorkedDayClp: roundToInt(totalNetClp / workedDaysCount) (o 0 si 0).
+progressDaysElapsed: 7 si la semana ya pasó, 0 si es futura, o today.dayOfWeekIso() (1..7) si es la semana actual.
+Ciclo de liquidación (PaymentCycleSummary): Límites según paymentPeriodType para la fecha actual referenceDate:
+WEEKLY_MONDAY: del lunes al domingo de la semana actual.
+BIWEEKLY_1_15_16_END: del día 1 al 15 del mes actual si dayOfMonth <= 15; del día 16 al último día del mes (28/29/30/31) si dayOfMonth >= 16.
+MONTHLY_1: del día 1 al último día del mes actual.
+Incluye pedidos cuyo dateIso esté en [startIso..endIso], bonos DAY con targetKey en [startIso..endIso], y bonos WEEK con targetKey (lunes) en [startIso..endIso].
+workedDaysCount: días únicos con al menos un pedido o un bono DAY.
+Estadísticas globales (StatsOverview):
+Por día de la semana (1..7): Solo considera días con orderCount > 0. Promedia totalNetClp entre esos días trabajados.
+Por turno (AM, PM, FULL): Agrupa pedidos con ese turno por dateIso. Para cada fecha calcula netoDia = suma(grossClp) - calculateRetention(pedidosTurnoEnEseDia, 0, fallbackRetention). Promedia por días trabajados en ese turno y muestra la cantidad total de pedidos del turno. (No incluye bonos ni pedidos sin turno).
+Marcas personales:
+bestDayRecord: día con mayor totalNetClp entre días con orderCount > 0 || totalBonusesClp > 0.
+mostOrdersDayRecord: día con mayor orderCount entre días con orderCount > 0.
+highestSkuOrderRecord: pedido individual con mayor skuCount de todo el historial.
+2.5 Qué ocurre al editar datos después (recalculo y preservación)
+Editar un pedido individual (EditOrderDialog):
+El usuario puede cambiar orderCode, skuCount, note, shift, hour y minute (no puede cambiar la fecha dateIso desde este diálogo).
+Qué se recalcula: payableSkus, grossClp, estimatedRetentionClp, estimatedNetClp, timestampMillis (conservando dateIso original con la nueva hora/minuto) y updatedAtMillis.
+Qué se conserva: Los parámetros tarifarios históricos propios de ese pedido (appliedBaseClp, appliedSkuValueClp, appliedMinSku, appliedRetentionPercent, isHolidayOrWeekend), además de id, syncId y dateIso. Es decir, cambiar el número de SKUs de un pedido antiguo usa la tarifa que tenía ese pedido cuando fue creado, no la nueva tarifa de Configuración.
+Efecto en cascada: Automáticamente se actualizan en tiempo real el resumen del día, el resumen semanal, el ciclo de pago y las estadísticas globales, y se envía la actualización a Firestore si hay sesión activa.
+Cambiar tarifas o retención en Configuración (SettingsScreen):
+Si cambia cualquiera de estos 5 campos (weekdayBaseClp, weekendHolidayBaseClp, skuValueClp, minSkuCount, retentionPercent), al guardar aparece SkuTariffApplyScopeDialog:
+"Solo los futuros": Guarda la nueva TariffConfig y deja intactos todos los pedidos ya registrados (con sus snapshots tarifarios históricos).
+"Cambiar todos": Guarda la nueva TariffConfig y ejecuta recalculateOrderEntity sobre todos los pedidos existentes en orders: re-evalúa isHolidayOrWeekend según la fecha del pedido y los feriados oficiales/manuales actuales, sobrescribe appliedBaseClp, appliedSkuValueClp, appliedMinSku, appliedRetentionPercent, grossClp, estimatedRetentionClp, estimatedNetClp y updatedAtMillis, conserva id, syncId, dateIso, timestampMillis, orderCode, skuCount, note y shift, y sube todos los pedidos recalculados a Firestore.
+Activar o desactivar un feriado manual en Configuración:
+Guarda o elimina inmediatamente el registro en manual_holidays (y crea tombstone si se desactiva).
+Recalcula en vivo las vistas de calendario/tarifa activa de la cabecera y la etiqueta de feriado en el historial, pero no recalcula retroactivamente los pedidos ya guardados de esa fecha (solo afecta a pedidos nuevos o a un recálculo masivo futuro desde Configuración).
+Editar o eliminar un bono:
+Al editar un bono, si se mantiene el mismo ámbito (DAY o WEEK), conserva su targetKey original; si se cambia de ámbito, recalcula targetKey a la fecha del día o al lunes de esa semana. Conserva syncId y createdAtMillis, y actualiza updatedAtMillis.
+Al eliminar un pedido, bono, nota diaria o feriado manual, se borra de la tabla correspondiente y se inserta un registro en sync_tombstones.
+2.6 Validaciones, límites de campos y casos especiales
+Pedido nuevo / editado: skuCount debe ser entero > 0 (máx. 5 dígitos en el input = hasta 99999; en Firestore máx. 100000). orderCode solo admite dígitos (en UI). hour se restringe a 0..23 y minute a 0..59.
+Tarifas: weekdayBaseClp, weekendHolidayBaseClp y skuValueClp se limitan a >= 0; minSkuCount se fuerza a >= 1 (máx. 3 dígitos en input); retentionPercent acepta punto o coma y se restringe al rango 0.0..100.0.
+Bonos: title no puede estar vacío (máx. 150 caracteres en Firestore) y amountClp debe ser > 0 (máx. 7 dígitos en el input).
+Notas diarias: Si se guarda vacía o con solo espacios, elimina la nota existente y crea un tombstone.
+Borrador del formulario en "Hoy": Se guarda en DataStore con debounce de 250 ms y también en ON_PAUSE y onDispose al cambiar de pestaña. Al agregar un pedido se limpian orderCode, skuText y note, pero se mantiene seleccionado el turno (AM/PM/FULL).
+Ordenamiento: En la vista de un día los pedidos se ordenan ascendentemente por (dateIso, timestampMillis, id). En el historial los días se ordenan descendentemente por fecha. En Configuración los bonos se ordenan por createdAtMillis DESC, id DESC.
+2.7 Exportación y Respaldo (ExportBackupManager)
+CSV / Excel: Codificación UTF-8 con BOM (\uFEFF) para compatibilidad con Excel, separador punto y coma (;), sanitiza saltos de línea y reemplaza ; por , en textos, escapando comillas dobles. Incluye una tabla resumen (TOTAL) y luego filas por pedido con columnas: Fecha;Hora;N° Pedido Día;Orden / SG;Turno;SKUs;Base Aplicada CLP;Valor SKU CLP;SKU Min;Bruto CLP;Retencion Est. CLP;Liquido Est. CLP;Observacion;Obs. del Dia. Si hay bonos en el rango, agrega al final una sección Bonos Adicionales (Ambito;Fecha/Semana;Titulo;Monto CLP;Tipo;Nota). Nombre sugerido: ControlPickers_<yyyy-MM-dd>.csv.
+PDF (Reporte): Genera páginas A4 (595 x 842 puntos) usando android.graphics.pdf.PdfDocument. Cabecera verde oscuro (RGB 0, 77, 64, 84 pt de alto) con título "Control Pickers · Reporte Financiero" y subtítulo con rango y fechas; caja resumen "RESUMEN DEL PERÍODO"; agrupación por fecha con pedidos y montos Bruto / Líquido; y al final sección "BONOS ADICIONALES REGISTRADOS" si existen bonos. Nombre sugerido: ControlPickers_<yyyy-MM-dd>.pdf.
+Respaldo JSON (version = 1): Serializa app: "Control Pickers", version, exportedAtMillis, tariffConfig completo, y arreglos completos de orders, dailyNotes, bonuses y manualHolidays. Nombre sugerido: ControlPickers_Respaldo_<yyyy-MM-dd>.json.
+Restauración JSON: Valida que app == "Control Pickers" o exista orders. Reemplaza todos los datos locales en una transacción, asigna updatedAtMillis = now a todo lo restaurado, genera tombstones para los registros previos que no estén en el respaldo, elimina tombstones de los restaurados, marca wizardCompleted = true y lastBackupMillis = now, y sube cambios/eliminaciones a Firestore si hay sesión activa.
+3. Escaneo de boletas con Gemini (ReceiptAnalyzer)
+SDK y servicio: Firebase AI Logic (com.google.firebase.Firebase.ai) con App Check obligatorio. No usa GEMINI_API_KEY en el cliente.
+Modelos de Gemini usados:
+Modelo principal: gemini-3.5-flash-lite
+Modelo de respaldo (usado automáticamente en el segundo intento, es decir attemptIndex == 1): gemini-3.8-flash
+Parámetros de generación:
+responseMimeType: "application/json"
+temperature: 0.0f
+responseSchema: objeto JSON con dos propiedades:
+"productos": arreglo de strings, descripción: "Lista exacta en orden de arriba hacia abajo de cada producto real comprado o listado, un elemento por producto."
+"orden": string, descripción: "Código SG o número de orden si aparece visible (solo números), o cadena vacía "" si no aparece."
+Texto exacto de systemInstruction:
+"Eres un extractor literal de boletas chilenas y capturas de pantalla de apps de picking.
+Tu única tarea es transcribir uno por uno TODOS los productos reales visibles de arriba hacia abajo sin saltarte ninguno ni resumir ni fusionar líneas distintas.
+Revisa con especial cuidado el primer producto debajo del encabezado y el último producto justo antes de Subtotal, Descuentos o Total."
+Texto exacto del prompt enviado junto a la imagen:
+"Extrae cada producto visible en esta boleta o captura de pantalla de pedido, recorriendo la imagen línea por línea de arriba hacia abajo sin saltarte ninguno.
+Devuelve ÚNICAMENTE un JSON estricto donde "productos" aparezca PRIMERO que "orden":
+"productos": arreglo de strings con TODOS los productos reales comprados o listados, en el mismo orden de arriba hacia abajo:
+No omitas el primer producto bajo el encabezado ni el último producto antes de SUBTOTAL/TOTAL (por ejemplo bolsas, pan, frutas o ítems cortos).
+No fusiones productos parecidos en líneas consecutivas (ej. distintos sabores, tamaños o variedades son elementos separados).
+Si un mismo producto aparece escaneado en 2 líneas de compra separadas en la boleta, incluye ambas en el arreglo.
+Si un producto pesable o con multiplicador ocupa una línea auxiliar arriba o abajo con peso/cantidad/precio unitario (ej. "0.450 KG x 2.990", "2 x $1.290", "2 UN"), mantén ese producto como 1 solo elemento (no cuentes la línea auxiliar como producto aparte, ni omitas el producto).
+En capturas de app de picker, extrae cada tarjeta o fila de producto visible sin omitir ninguna.
+Ignora ÚNICAMENTE líneas que no son productos: DCTO, DESCUENTO, AHORRO, PROMO, SUBTOTAL, NETO, IVA, TOTAL, VUELTO, PROPINA, medios de pago, fecha, hora, dirección, RUT o datos de caja/sucursal.
+"orden": código SG o número de orden si aparece visible (solo números, o "" si no aparece)."
+Preprocesamiento de imagen antes de enviar:
+Verifica conectividad de red (NET_CAPABILITY_INTERNET). Si no hay red, falla inmediatamente sin llamar a Gemini.
+Decodifica la imagen (usando ImageDecoder en Android P+ o BitmapFactory con corrección de rotación EXIF en versiones anteriores) y la redimensiona proporcionalmente:
+Si es imagen alta/larga (height > width * 1.6): máximo 1200 px de ancho y 2200 px de alto.
+Si es imagen normal: lado mayor máximo 1600 px.
+Comprime a JPEG con calidad 90% y lo envía como inlineData (image/jpeg) seguido del texto del prompt.
+Reintentos y timeouts:
+Máximo 3 intentos (MAX_RETRY_ATTEMPTS = 3).
+Timeout por intento: 30.000 ms (30 segundos).
+Backoff exponencial: espera inicial 500 ms, multiplicador 2.0x (500 ms antes del intento 2, 1000 ms antes del intento 3).
+Solo reintenta si hay timeout o error transitorio de servicio (mensajes con "high demand", "overloaded", "unavailable", "503", "429", "resource exhausted", "too many requests", "try again later").
+Orden de modelos por intento: intento 1 (attemptIndex = 0) usa gemini-3.5-flash-lite; intento 2 (attemptIndex = 1) usa gemini-3.8-flash; intento 3 (attemptIndex = 2) vuelve a usar gemini-3.5-flash-lite.
+Durante los reintentos muestra en la UI "Reintentando lectura (2/3)..." o "(3/3)...".
+Procesamiento del JSON recibido y uso en la UI:
+Extrae "productos" limpiando espacios y descartando strings vacíos; calcula skuCount = products.size.
+Extrae "orden", recorta espacios y filtra dejando solo dígitos (filter { it.isDigit() }).
+Si skuCount <= 0 && products.isEmpty() && orderCode.isBlank(), lanza error: "No se detectaron productos ni código de orden en la imagen. Prueba con una foto o captura más clara."
+Si tiene éxito:
+Si result.orderCode no está vacío, rellena el campo SG o número de orden (si viene vacío, conserva lo que el usuario ya había escrito).
+Si result.skuCount > 0, rellena el campo SKUs con result.skuCount.toString() (si es 0, conserva lo escrito).
+Mantiene intacto el campo OBS.
+Actualiza el borrador persistente y muestra la tarjeta colapsable "Productos detectados (<N>)" expandida para que el picker revise la lista antes de tocar "Agregar Pedido".
+4. Sincronización con Firebase y autenticación
+4.1 Servicios de Firebase utilizados
+Firebase Authentication (proveedor Google).
+Cloud Firestore conectado a una base de datos nombrada (ID definido en el recurso firestore_database_id dentro de firebase_applet_config.xml), con persistencia offline nativa de Firestore habilitada por defecto.
+Firebase AI Logic (para el escaneo de boletas con Gemini).
+Firebase App Check:
+En compilaciones DEBUG: DebugAppCheckProviderFactory (lee opcionalmente el token desde el extra del Intent FIREBASE_APPCHECK_DEBUG_TOKEN y lo persiste sincrónicamente con .commit() en SharedPreferences).
+En compilaciones RELEASE: RecaptchaAppCheckProviderFactory usando el recurso string recaptcha_site_key.
+4.2 Inicio de sesión con Google
+Implementado en GoogleAuthHelper usando Jetpack Credential Manager (CredentialManager + GetSignInWithGoogleOption):
+Lee el Client ID web desde el recurso default_web_client_id (autogenerado desde google-services.json por el plugin google-services).
+Solicita la credencial TYPE_GOOGLE_ID_TOKEN_CREDENTIAL mediante la hoja del sistema de Google.
+Toma el idToken devuelto y autentica en Firebase con Firebase.auth.signInWithCredential(GoogleAuthProvider.getCredential(idToken, null)).
+Al cerrar sesión, limpia el estado de credenciales en CredentialManager (ClearCredentialStateRequest) y ejecuta Firebase.auth.signOut(), regresando la app a fase DISABLED sin borrar ningún dato local.
+4.3 Estructura de colecciones y documentos en Firestore
+Todo está aislado por usuario bajo /users/{userId}/..., donde {userId} es el uid de Firebase Auth.
+/users/{userId}/orders/{orderSyncId}:
+Campos obligatorios: dateIso (string <= 20), timestampMillis (int >= 0), orderCode (string <= 100), skuCount (int 1..100000), note (string <= 1000), appliedBaseClp (int >= 0), appliedSkuValueClp (int >= 0), appliedMinSku (int >= 1), appliedRetentionPercent (number 0..100), holidayOrWeekend (bool), grossClp (int >= 0), estimatedRetentionClp (int >= 0), estimatedNetClp (int), updatedAtMillis (int >= 0), deleted (bool), createdAt (server timestamp), updatedAt (server timestamp).
+Campo opcional: shift (solo "AM", "PM", "FULL" o eliminado/ausente).
+/users/{userId}/daily_notes/{dateIso}:
+Campos obligatorios (y únicos permitidos): dateIso (debe coincidir con el ID del documento), note (string <= 2000), updatedAtMillis (int >= 0), deleted (bool), updatedAt (server timestamp).
+/users/{userId}/bonuses/{bonusSyncId}:
+Campos obligatorios (y únicos): scopeType ("DAY" o "WEEK"), targetKey (string 1..20), title (string 1..150), amountClp (int >= 0), gross (bool), note (string <= 1000), createdAtMillis (int >= 0), updatedAtMillis (int >= 0), deleted (bool), createdAt (server timestamp), updatedAt (server timestamp).
+/users/{userId}/manual_holidays/{dateIso}:
+Campos obligatorios (y únicos): dateIso (debe coincidir con el ID del documento), holiday (bool), label (string <= 150), updatedAtMillis (int >= 0), deleted (bool), updatedAt (server timestamp).
+/users/{userId}/settings/tariff_config (único documento permitido tariff_config dentro de settings):
+Campos obligatorios (y únicos): weekdayBaseClp (int >= 0), weekendHolidayBaseClp (int >= 0), skuValueClp (int >= 0), minSkuCount (int >= 1), retentionPercent (number 0..100), paymentPeriodType ("WEEKLY_MONDAY", "BIWEEKLY_1_15_16_END" o "MONTHLY_1"), wizardCompleted (bool), preferGrossProminent (bool), updatedAtMillis (int >= 0), updatedAt (server timestamp).
+Reglas de seguridad (firestore.rules):
+Por defecto deniega todo (allow read, write: if false).
+Solo el dueño autenticado (request.auth != null && request.auth.uid == userId) puede leer y escribir sus propios documentos.
+Valida el formato de IDs (^[a-zA-Z0-9_\-]+$, 1 a 128 caracteres), lista exacta de campos permitidos en creación y modificación, tipos y rangos de valores, inmutabilidad de createdAt en actualizaciones de pedidos/bonos, inmutabilidad de dateIso en notas/feriados y que updatedAt <= request.time.
+4.4 Flujo de sincronización y resolución de conflictos
+Al iniciar sesión o detectar usuario autenticado (runInitialSync):
+Pasa a fase CHECKING y descarga una lectura inicial de las 5 colecciones/documentos remotos.
+Construye un SyncMergePlan protegido con syncMutex comparando cada elemento local, remoto y los sync_tombstones locales bajo estrategia Last-Write-Wins (LWW) usando updatedAtMillis:
+Si solo existe en local y no está en nube: se sube a nube.
+Si solo existe en nube (no borrado) y no hay tombstone local más reciente: se inserta en local. Si hay tombstone local con deletedAtMillis >= remote.updatedAtMillis, se propaga el borrado (deleted = true) a la nube.
+Si existe en ambos: gana el que tenga mayor updatedAtMillis. Si gana la nube con deleted == true, se elimina en local y se guarda tombstone local; si gana la nube con cambios reales en campos clave, se actualiza local; si gana local, se sube a la nube.
+Para tariff_config: compara updatedAtMillis y si difieren los valores, gana el mayor (conservando siempre el lastBackupMillis local).
+Confirmación de conflictos en primera activación: Si es la primera vinculación con ese uid (previousSyncedUid != uid) y el plan implica sobrescribir registros locales, borrar registros locales o sobrescribir la configuración de tarifas local, la sincronización se detiene en fase AWAITING_CONFIRMATION y muestra SyncConflictConfirmDialog. Si el usuario cancela, cierra sesión sin tocar ningún dato local. Si confirma (o no había riesgo de pérdida local), aplica los cambios locales y sube los cambios a Firestore en lotes (WriteBatch) de máximo 400 operaciones por lote.
+Modo sin conexión en el primer enlace:
+Si falla la lectura inicial por red/estado UNAVAILABLE, encola todos los datos locales mediante operaciones individuales offline de Firestore, marca el uid como sincronizado e inicia los listeners en tiempo real para que Firestore sincronice automáticamente al volver internet.
+Tiempo real (startRealtimeListeners):
+Mantiene 5 listeners activos (.snapshots()) sobre orders, daily_notes, bonuses, manual_holidays y settings/tariff_config.
+Cada cambio remoto aplica LWW contra la base Room local y tombstones bajo syncMutex, evitando reescrituras redundantes comparando campo por campo (orderCoreDiffers, bonusCoreDiffers, tariffDiffers).
+Cada escritura o borrado local desde PickerRepository llama inmediatamente a CloudSyncManager.push... (borrados lógicos con deleted = true usando update si se conoce el documento remoto o set si no existe aún en caché/nube).
+5. Diseño visual exacto
+5.1 Paleta de colores (Hexadecimales)
+Pizarra y fondos:
+SlateDeep: #0B1F33 (inicio de degradado en cabeceras y tarjeta oscura)
+SlatePrimary: #102A43 (color primario primary, botones principales, pestaña activa, barra de acento estándar)
+SlateElevated: #1B3B5A (fin de degradado en wizard, configuración y tarjeta semanal de historial)
+SlateSoftTint: #E6EEF6 (primaryContainer, chips seleccionados, píldoras suaves, botón leer boleta)
+SlateBackground: #F0F4F8 (fondo general de todas las pantallas)
+SlateSurfaceVariant: #E4EBF2 (surfaceVariant, tarjetas secundarias y botones de turno inactivos)
+CardWhite: #FFFFFF (surface, fondo de tarjetas, barra inferior y riel de navegación)
+Ámbar / Dorado (etiquetas activas, fines de semana/feriados, bonos y marcas personales):
+AmberAccent: #D97706 (secondary)
+AmberBadgeBg: #FEF3C7 (secondaryContainer, fondo de chips ámbar y tarjetas de bonos)
+AmberBadgeBorder: #F59E0B
+AmberLightHighlight: #FCD34D (barra de progreso del wizard/historial y borde de insignia "PICKER")
+Verde esmeralda (exclusivo para ganancias netas/líquidas):
+NetGreen: #059669 (tertiary)
+NetGreenBg: #ECFDF5 (píldora de previsualización en vivo y caja "Neto a recibir" en Métricas)
+Tintas de texto y bordes:
+InkPrimary: #102A43 (onBackground / onSurface)
+InkSecondary: #486581 (onSurfaceVariant, pestañas inactivas, textos secundarios)
+InkMuted: #627D98 (etiquetas pequeñas, placeholders, notas)
+OutlineSubtle: #D9E2EC (outline, bordes de 1 dp de tarjetas y divisores)
+Acciones de edición y eliminación:
+EditChipBg: #FEF3C7 / EditChipInk: #B45309
+DeleteChipBg: #FEE2E2 (errorContainer) / DeleteChipInk: #DC2626 (error)
+Ícono de aplicación (adaptive icon): Fondo sólido #04513F con imagen control_pickers_icon_1795308969123 centrada a 66 dp x 66 dp.
+Barras del sistema: Edge-to-edge habilitado (enableEdgeToEdge), barra de estado oscura con color #0B1F33, barra de navegación inferior clara con color #FFFFFF.
+5.2 Tipografías y tamaños
+Se usan dos familias de fuentes locales en res/font/: SpaceGrotesk (space_grotesk.ttf) para cifras grandes y titulares de impacto, y PlusJakartaSans (plus_jakarta_sans.ttf) para el resto de la interfaz.
+Escala tipográfica Material 3 exacta:
+displaySmall: SpaceGrotesk, Bold, 32 sp, interlineado 38 sp, letterSpacing -0.5 sp (en Historial se usa a 34 sp, en Métricas tarjeta pago a 28 sp).
+headlineMedium: SpaceGrotesk, Bold, 26 sp, interlineado 32 sp, letterSpacing -0.25 sp (en Balance de Hoy se usa a 29 sp).
+headlineSmall: SpaceGrotesk, Bold, 22 sp, interlineado 28 sp.
+titleLarge: PlusJakartaSans, Bold, 19 sp, interlineado 25 sp.
+titleMedium: PlusJakartaSans, SemiBold, 16 sp, interlineado 22 sp.
+titleSmall: PlusJakartaSans, SemiBold, 14 sp, interlineado 20 sp.
+bodyLarge: PlusJakartaSans, Normal, 15 sp, interlineado 22 sp.
+bodyMedium: PlusJakartaSans, Normal, 13 sp, interlineado 19 sp.
+bodySmall: PlusJakartaSans, Medium, 12 sp, interlineado 16 sp.
+labelLarge: PlusJakartaSans, Bold, 14 sp, interlineado 20 sp.
+labelMedium: PlusJakartaSans, SemiBold, 11 sp, interlineado 16 sp, letterSpacing 0.4 sp.
+labelSmall: PlusJakartaSans, Bold, 10 sp, interlineado 14 sp, letterSpacing 0.6 sp.
+5.3 Geometría, espaciados, bordes, sombras, íconos y animaciones
+Ancho máximo y responsividad:
+Las tarjetas principales en MainShell y SettingsScreen tienen ancho máximo 640 dp centrado; las tarjetas del Wizard tienen ancho máximo 580 dp.
+Breakpoint de navegación: 700 dp (NavigationBar por debajo, NavigationRail desde 700 dp en adelante).
+Espaciados principales:
+Padding horizontal de listas: 16 dp (4 dp superior, 24 dp inferior en pestañas principales; 16 dp uniforme en Ajustes).
+Separación entre tarjetas en LazyColumn: 12 dp.
+Padding interno de tarjetas: 16 dp (18 dp en tarjeta oscura de Historial, 20 dp en tarjetas del Wizard).
+Altura estándar de botones primarios/secundarios: 48 dp a 52 dp (objetivo táctil mínimo 48 dp en todos los botones e íconos interactivos).
+Bordes redondeados y trazos:
+Formas base del tema: small = 10 dp, medium = 18 dp, large = 20 dp, extraLarge = 24 dp.
+Tarjetas estándar: 18 dp de radio con borde de 1 dp en #D9E2EC.
+Botones grandes: 14 dp (o 12 dp en el botón de leer boleta y diálogos).
+Cajas internas / previews: 12 dp o 14 dp; chips rápidos/badges pequeños: 6 dp o 10 dp; píldoras y botones de turno (AM/PM/FULL): 999 dp (completamente redondeado, borde 1.5 dp al seleccionar, 1 dp inactivo); botones de editar/eliminar pedido: CircleShape (36 dp visual dentro de área táctil mínima de 48 dp).
+Barra lateral de color en tarjetas de pedido: 5 dp de ancho por altura total de la tarjeta.
+Sombras / Elevaciones:
+Tarjetas blancas: 1 dp de elevación.
+Tarjeta oscura "PERÍODO EN CURSO" en Historial: 3 dp.
+Barra de navegación inferior: 4 dp (tonalElevation).
+Barra inferior fija de acciones en Wizard y Configuración: 6 dp.
+Íconos (Material Icons Filled / Outlined / AutoMirrored):
+Navegación: Today, History, BarChart (Filled seleccionado, Outlined no seleccionado).
+Cabecera: Settings, CalendarMonth.
+Hoy / Pedidos: PhotoCamera, PhotoLibrary, Add, Edit, Close, ErrorOutline, Checklist, KeyboardArrowUp, KeyboardArrowDown, LocalOffer, ShoppingBag.
+Historial / Métricas: Search, Close, CalendarMonth, Add, ExpandLess, ExpandMore, AutoMirrored.KeyboardArrowLeft, AutoMirrored.KeyboardArrowRight.
+Wizard / Configuración: AutoMirrored.ArrowBack, AutoMirrored.ArrowForward, CheckCircle, Save, Delete, Download, Backup, Restore, CloudOff, CloudDone, Sync, AccountCircle, AutoMirrored.Logout.
+Animaciones:
+Barra de progreso en el Wizard: animateFloatAsState al cambiar de paso.
+Transición entre pasos del Wizard: AnimatedContent.
+Aparición/ocultamiento en "Hoy" (carga del escáner, error del escáner, lista colapsable de productos detectados, píldora de cálculo en vivo) y expansión de tarjetas de días en "Historial": AnimatedVisibility.
+Deslizamiento horizontal entre semanas en "Métricas": HorizontalPager con animateScrollToPage en las flechas.
+6. Ubicación de claves, identificadores y configuraciones externas
+(Sin incluir valores secretos ni claves)
+app/google-services.json: Contiene la configuración del proyecto Firebase, project_id, mobilesdk_app_id, cliente OAuth Android, cliente OAuth web (client_type: 3, del cual el plugin google-services genera en tiempo de compilación el recurso string default_web_client_id usado en GoogleAuthHelper.kt) y la clave de cliente Firebase usada internamente por los SDKs de Firebase.
+app/src/main/res/values/firebase_applet_config.xml: Define dos recursos string no traducibles:
+firestore_database_id: leído en MainViewModel.kt para inicializar FirebaseFirestore.getInstance(...).
+recaptcha_site_key: leído en AppCheckInit.kt en compilaciones release para inicializar RecaptchaAppCheckProviderFactory.
+Intent Extra en tiempo de ejecución (AppCheckInit.kt): En compilaciones debug, busca el extra FIREBASE_APPCHECK_DEBUG_TOKEN en el Intent de arranque de MainActivity para registrar el token de depuración de App Check.
+Variables de entorno de firma (app/build.gradle.kts): Para firmar builds release lee KEYSTORE_PATH, STORE_PASSWORD y KEY_PASSWORD. Para builds debug usa debug.keystore.
+.env.example: Solo contiene un comentario indicando que no requiere claves de API; no se inyectan variables de .env en BuildConfig ni en ReceiptAnalyzer.
