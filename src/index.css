@@ -28,17 +28,26 @@
   --delete-chip-ink: #DC2626;
 
   --visual-viewport-height: 100dvh;
+  --visual-viewport-top: 0px;
   --keyboard-height: 0px;
+  --safe-area-top-probe: env(safe-area-inset-top, 0px);
 }
 
 @layer base {
-  html,
+  html {
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    overscroll-behavior: none;
+  }
+
   body {
     position: fixed;
     inset: 0;
     width: 100%;
     height: 100%;
-    height: 100dvh;
+    margin: 0;
+    padding: 0;
     overflow: hidden;
     overscroll-behavior: none;
     background-color: #F0F4F8;

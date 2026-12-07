@@ -22,6 +22,7 @@ import {
   SyncConflictConfirmDialog,
 } from '../components/CommonDialogs';
 import { PWAInstallButton } from '../components/PWAInstallButton';
+import { useKeyboardOpen } from '../hooks/useIOSViewport';
 import { formatClp, parseRetentionInput } from '../domain/calculations';
 import {
   formatDateTimeMillisEsCl,
@@ -46,6 +47,7 @@ import {
 export const SettingsScreen: React.FC<{
   onBack: () => void;
 }> = ({ onBack }) => {
+  const isKeyboardOpen = useKeyboardOpen();
   const {
     liveDate,
     selectedEntryDate,
@@ -201,7 +203,7 @@ export const SettingsScreen: React.FC<{
   })();
 
   return (
-    <div className="h-full w-full bg-[#F0F4F8] flex flex-col overflow-hidden">
+    <div className="h-[100dvh] w-full bg-[#F0F4F8] flex flex-col overflow-hidden">
       <input
         ref={restoreFileInputRef}
         type="file"
@@ -243,7 +245,11 @@ export const SettingsScreen: React.FC<{
       {/* Scrollable cards */}
       <main
         className="flex-1 min-h-0 overflow-y-auto scroll-region no-scrollbar px-safe pt-4"
-        style={{ paddingBottom: 'calc(1.5rem + var(--keyboard-height, 0px))' }}
+        style={{
+          paddingBottom: isKeyboardOpen
+            ? 'calc(1.5rem + var(--keyboard-height, 0px))'
+            : 'calc(5.5rem + env(safe-area-inset-bottom, 0px))',
+        }}
       >
         <div className="max-w-[640px] mx-auto space-y-3">
           {/* Card 1: TARIFAS BASE Y POR SKU */}
@@ -693,24 +699,26 @@ export const SettingsScreen: React.FC<{
       </main>
 
       {/* Fixed bottom save bar */}
-      <footer
-        className="shrink-0 z-30 bg-white border-t border-[#D9E2EC] shadow-[0_-4px_12px_rgba(16,42,67,0.06)] px-safe pt-3"
-        style={{
-          paddingBottom: 'calc(0.75rem + env(safe-area-inset-bottom, 0px))',
-        }}
-      >
-        <div className="max-w-[640px] mx-auto">
-          <button
-            type="button"
-            disabled={!isFormValid}
-            onClick={() => void handleSaveSettings()}
-            className="w-full h-12 rounded-[14px] bg-[#102A43] text-white font-bold text-[14px] flex items-center justify-center gap-2 hover:bg-[#1B3B5A] disabled:opacity-45 cursor-pointer"
-          >
-            <Save className="w-4 h-4" />
-            Guardar cambios
-          </button>
-        </div>
-      </footer>
+      {!isKeyboardOpen && (
+        <footer
+          className="fixed bottom-0 left-0 right-0 z-30 bg-white border-t border-[#D9E2EC] shadow-[0_-4px_12px_rgba(16,42,67,0.06)] px-safe pt-3"
+          style={{
+            paddingBottom: 'calc(0.75rem + env(safe-area-inset-bottom, 0px))',
+          }}
+        >
+          <div className="max-w-[640px] mx-auto">
+            <button
+              type="button"
+              disabled={!isFormValid}
+              onClick={() => void handleSaveSettings()}
+              className="w-full h-12 rounded-[14px] bg-[#102A43] text-white font-bold text-[14px] flex items-center justify-center gap-2 hover:bg-[#1B3B5A] disabled:opacity-45 cursor-pointer"
+            >
+              <Save className="w-4 h-4" />
+              Guardar cambios
+            </button>
+          </div>
+        </footer>
+      )}
 
       {/* Modals */}
       {showHolidayPicker && (

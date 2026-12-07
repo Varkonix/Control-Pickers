@@ -20,6 +20,7 @@ import {
 import {
   buildLinkedWalletSyncId,
   evaluateWithdrawal,
+  INT32_MAX,
   summarizeWallet,
   type WalletSummary,
 } from '../domain/walletEngine';
@@ -74,6 +75,7 @@ import {
   type WalletMovementEntity,
   type WeekSummary,
   type WithdrawalDiscountType,
+  type WithdrawalStatus,
 } from '../types/models';
 import type { BackupPayloadV1 } from '../utils/exportBackup';
 import {
@@ -168,7 +170,17 @@ interface AppContextValue {
     percentageText: string;
     fixedDiscountText: string;
     timestampMillis?: number;
+    withdrawalStatus?: WithdrawalStatus;
+    receivedAmountClp?: number;
+    receivedAtMillis?: number;
   }) => Promise<{ ok: boolean; error?: string }>;
+  markWithdrawalReceived: (params: {
+    movement: WalletMovementEntity;
+    receivedAmountClp: number;
+    receivedAtMillis: number;
+    isCorrection?: boolean;
+  }) => Promise<boolean>;
+  undoWithdrawalReceived: (movement: WalletMovementEntity) => Promise<boolean>;
   adjustWalletBalance: (
     targetBalanceClp: number,
     timestampMillis?: number
@@ -1075,6 +1087,9 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
       percentageText: string;
       fixedDiscountText: string;
       timestampMillis?: number;
+      withdrawalStatus?: WithdrawalStatus;
+      receivedAmountClp?: number;
+      receivedAtMillis?: number;
     }): Promise<{ ok: boolean; error?: string }> => {
       const availableBalanceClp = summarizeWallet(walletMovements).balanceClp;
       const evalRes = evaluateWithdrawal({
@@ -1095,15 +1110,42 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
       }
 
       const now = Date.now();
+      const txTimestamp = params.timestampMillis ?? now;
+      const status: WithdrawalStatus = params.withdrawalStatus ?? 'EN_CAMINO';
+      const isReceived = status === 'RECIBIDO';
+      const receivedAmt =
+        isReceived
+          ? typeof params.receivedAmountClp === 'number' &&
+            Number.isInteger(params.receivedAmountClp) &&
+            params.receivedAmountClp >= 0
+            ? params.receivedAmountClp
+            : evalRes.netAmountClp
+          : null;
+      const receivedAt =
+        isReceived
+          ? typeof params.receivedAtMillis === 'number' &&
+            Number.isInteger(params.receivedAtMillis) &&
+            params.receivedAtMillis >= 0
+            ? params.receivedAtMillis
+            : txTimestamp
+          : null;
+
       try {
         const created = await dbInsertWalletMovement({
           syncId: generateUuid(),
           type: 'RETIRO',
           amountClp: evalRes.amountClp,
-          timestampMillis: params.timestampMillis ?? now,
+          timestampMillis: txTimestamp,
           linkedPaymentSyncId: null,
           discountClp: evalRes.discountClp,
           netAmountClp: evalRes.netAmountClp,
+          withdrawalStatus: status,
+          receivedAmountClp: receivedAmt,
+          receivedDifferenceClp:
+            isReceived && receivedAmt !== null ? receivedAmt - evalRes.netAmountClp : null,
+          receivedAtMillis: receivedAt,
+          deliveryDurationMillis:
+            isReceived && receivedAt !== null ? receivedAt - txTimestamp : null,
           updatedAtMillis: now,
         });
         setWalletMovements((prev) => [...prev, created]);
@@ -1119,11 +1161,112 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
             false
           );
         }
-        showSnackbar(`Retiro de ${formatClp(created.amountClp)} registrado`);
+        showSnackbar(
+          isReceived
+            ? `Retiro de ${formatClp(created.amountClp)} registrado como recibido`
+            : `Retiro de ${formatClp(created.amountClp)} registrado (en camino)`
+        );
         return { ok: true };
       } catch {
         showSnackbar('No se pudo registrar el retiro.');
         return { ok: false, error: 'No se pudo registrar el retiro.' };
+      }
+    },
+    [walletMovements, showSnackbar]
+  );
+
+  const markWithdrawalReceived = useCallback(
+    async (params: {
+      movement: WalletMovementEntity;
+      receivedAmountClp: number;
+      receivedAtMillis: number;
+      isCorrection?: boolean;
+    }): Promise<boolean> => {
+      const existing = walletMovements.find((m) => m.id === params.movement.id);
+      if (!existing || existing.type !== 'RETIRO') {
+        showSnackbar('El retiro no existe o ya fue eliminado.');
+        return false;
+      }
+      if (
+        !Number.isInteger(params.receivedAmountClp) ||
+        params.receivedAmountClp < 0 ||
+        params.receivedAmountClp > INT32_MAX
+      ) {
+        showSnackbar('Ingresa un monto recibido válido (0 o mayor).');
+        return false;
+      }
+      if (!Number.isInteger(params.receivedAtMillis) || params.receivedAtMillis < 0) {
+        showSnackbar('Fecha de recepción inválida.');
+        return false;
+      }
+
+      const now = Date.now();
+      const updated: WalletMovementEntity = {
+        ...existing,
+        withdrawalStatus: 'RECIBIDO',
+        receivedAmountClp: params.receivedAmountClp,
+        receivedDifferenceClp: params.receivedAmountClp - existing.netAmountClp,
+        receivedAtMillis: params.receivedAtMillis,
+        deliveryDurationMillis: params.receivedAtMillis - existing.timestampMillis,
+        updatedAtMillis: now,
+      };
+
+      try {
+        await dbUpdateWalletMovement(updated);
+        setWalletMovements((prev) => prev.map((m) => (m.id === updated.id ? updated : m)));
+        if (canPushToCloud() && syncStateRef.current.userUid) {
+          void cloudSyncRef.current?.pushWalletMovement(
+            syncStateRef.current.userUid,
+            updated,
+            false
+          );
+        }
+        showSnackbar(
+          params.isCorrection ? 'Recepción del retiro corregida' : 'Retiro marcado como recibido'
+        );
+        return true;
+      } catch {
+        showSnackbar('No se pudo actualizar el retiro.');
+        return false;
+      }
+    },
+    [walletMovements, showSnackbar]
+  );
+
+  const undoWithdrawalReceived = useCallback(
+    async (movement: WalletMovementEntity): Promise<boolean> => {
+      const existing = walletMovements.find((m) => m.id === movement.id);
+      if (!existing || existing.type !== 'RETIRO') {
+        showSnackbar('El retiro no existe o ya fue eliminado.');
+        return false;
+      }
+
+      const now = Date.now();
+      const updated: WalletMovementEntity = {
+        ...existing,
+        withdrawalStatus: 'EN_CAMINO',
+        receivedAmountClp: null,
+        receivedDifferenceClp: null,
+        receivedAtMillis: null,
+        deliveryDurationMillis: null,
+        updatedAtMillis: now,
+      };
+
+      try {
+        await dbUpdateWalletMovement(updated);
+        setWalletMovements((prev) => prev.map((m) => (m.id === updated.id ? updated : m)));
+        if (canPushToCloud() && syncStateRef.current.userUid) {
+          void cloudSyncRef.current?.pushWalletMovement(
+            syncStateRef.current.userUid,
+            updated,
+            false
+          );
+        }
+        showSnackbar('Retiro devuelto a "En camino"');
+        return true;
+      } catch {
+        showSnackbar('No se pudo deshacer la recepción del retiro.');
+        return false;
       }
     },
     [walletMovements, showSnackbar]
@@ -1206,12 +1349,17 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
           : 0;
       const netAmountClp =
         existing.type === 'RETIRO' ? Math.max(0, newAmountClp - discountClp) : 0;
+      const receivedDifferenceClp =
+        existing.type === 'RETIRO' && typeof existing.receivedAmountClp === 'number'
+          ? existing.receivedAmountClp - netAmountClp
+          : (existing.receivedDifferenceClp ?? null);
 
       const updated: WalletMovementEntity = {
         ...existing,
         amountClp: newAmountClp,
         discountClp,
         netAmountClp,
+        receivedDifferenceClp,
         updatedAtMillis: Date.now(),
       };
 
@@ -1740,6 +1888,8 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
 
     addWalletIncome,
     withdrawFromWallet,
+    markWithdrawalReceived,
+    undoWithdrawalReceived,
     adjustWalletBalance,
     updateWalletMovementAmount,
     deleteWalletMovement,

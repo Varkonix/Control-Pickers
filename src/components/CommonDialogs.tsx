@@ -1,4 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { useKeyboardOpen } from '../hooks/useIOSViewport';
 import {
   AlertTriangle,
   Camera,
@@ -30,20 +32,36 @@ import type { BackupPayloadV1, ExportRangeOption } from '../utils/exportBackup';
 export const ModalBackdrop: React.FC<{
   onClose: () => void;
   children: React.ReactNode;
-}> = ({ onClose, children }) => (
-  <div
-    className="fixed top-0 left-0 right-0 z-50 bg-[#0B1F33]/55 backdrop-blur-[2px] flex items-center justify-center p-4"
-    style={{ height: 'var(--visual-viewport-height, 100dvh)' }}
-    onClick={onClose}
-  >
+}> = ({ onClose, children }) => {
+  const isKeyboardOpen = useKeyboardOpen();
+  const content = (
     <div
-      className="bg-white border border-[#D9E2EC] rounded-[20px] shadow-xl w-full max-w-[440px] max-h-[calc(var(--visual-viewport-height,100dvh)-2rem-env(safe-area-inset-top,0px)-env(safe-area-inset-bottom,0px))] overflow-y-auto scroll-region no-scrollbar p-5"
-      onClick={(e) => e.stopPropagation()}
+      className={`fixed left-0 right-0 z-50 bg-[#0B1F33]/55 backdrop-blur-[2px] flex items-center justify-center px-4 pt-[calc(12px+env(safe-area-inset-top,0px))] ${
+        isKeyboardOpen
+          ? 'pb-3'
+          : 'pb-[calc(4.5rem+env(safe-area-inset-bottom,0px))] min-[700px]:pb-4'
+      }`}
+      style={{
+        top: 'var(--visual-viewport-top, 0px)',
+        height: 'var(--visual-viewport-height, 100dvh)',
+      }}
+      onClick={onClose}
     >
-      {children}
+      <div
+        className="bg-white border border-[#D9E2EC] rounded-[20px] shadow-xl w-full max-w-[440px] overflow-y-auto scroll-region no-scrollbar p-5"
+        style={{
+          maxHeight:
+            'min(100%, calc(min(100dvh, var(--visual-viewport-height, 100dvh)) - 24px - env(safe-area-inset-top, 0px)))',
+        }}
+        onClick={(e) => e.stopPropagation()}
+      >
+        {children}
+      </div>
     </div>
-  </div>
-);
+  );
+
+  return typeof document !== 'undefined' ? createPortal(content, document.body) : content;
+};
 
 const ShiftChips: React.FC<{
   value: ShiftType | null;

@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Download, Share, Smartphone, X } from 'lucide-react';
 import { usePWAInstall } from '../hooks/usePWAInstall';
+import { ModalBackdrop } from './CommonDialogs';
 
 export const PWAInstallButton: React.FC = () => {
   const { isInstallable, isInstalled, isIOS, install } = usePWAInstall();
@@ -47,15 +48,8 @@ export const PWAInstallButton: React.FC = () => {
       )}
 
       {showIOSGuide && (
-        <div
-          className="fixed top-0 left-0 right-0 z-50 bg-[#0B1F33]/55 backdrop-blur-[2px] flex items-center justify-center p-4"
-          style={{ height: 'var(--visual-viewport-height, 100dvh)' }}
-          onClick={() => setShowIOSGuide(false)}
-        >
-          <div
-            className="bg-white border border-[#D9E2EC] rounded-[20px] shadow-xl w-full max-w-[400px] p-5 space-y-4"
-            onClick={(e) => e.stopPropagation()}
-          >
+        <ModalBackdrop onClose={() => setShowIOSGuide(false)}>
+          <div className="space-y-4">
             <div className="flex items-center justify-between gap-2">
               <h3 className="text-[17px] font-bold text-[#102A43]">
                 Agregar a pantalla de inicio
@@ -91,7 +85,7 @@ export const PWAInstallButton: React.FC = () => {
               Entendido
             </button>
           </div>
-        </div>
+        </ModalBackdrop>
       )}
     </section>
   );

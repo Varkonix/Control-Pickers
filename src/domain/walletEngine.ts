@@ -2,6 +2,7 @@ import type {
   ReceivedPaymentEntity,
   WalletMovementEntity,
   WithdrawalDiscountType,
+  WithdrawalStatus,
 } from '../types/models';
 import { formatClp } from './calculations';
 
@@ -17,6 +18,8 @@ export interface WalletMovementSummaryItem {
 
 export interface WalletSummary {
   balanceClp: number;
+  pendingWithdrawalsCount: number;
+  pendingWithdrawalsExpectedNetClp: number;
   items: WalletMovementSummaryItem[]; // sorted newest to oldest
 }
 
@@ -43,6 +46,39 @@ export function signedDeltaClp(movement: WalletMovementEntity): number {
   }
 }
 
+export function resolveWithdrawalStatus(
+  movement: Pick<WalletMovementEntity, 'type' | 'withdrawalStatus'>
+): WithdrawalStatus | null {
+  if (movement.type !== 'RETIRO') return null;
+  return movement.withdrawalStatus === 'EN_CAMINO' ? 'EN_CAMINO' : 'RECIBIDO';
+}
+
+export function formatDeliveryDuration(durationMillis: number): string {
+  const isNegative = durationMillis < 0;
+  const absMs = Math.abs(Math.round(durationMillis));
+  const totalMinutes = Math.floor(absMs / 60000);
+
+  let text: string;
+  if (totalMinutes < 1) {
+    text = '< 1 min';
+  } else if (totalMinutes < 60) {
+    text = `${totalMinutes} min`;
+  } else {
+    const totalHours = Math.floor(totalMinutes / 60);
+    const remMinutes = totalMinutes % 60;
+    if (totalHours < 24) {
+      text = remMinutes > 0 ? `${totalHours} h ${remMinutes} min` : `${totalHours} h`;
+    } else {
+      const days = Math.floor(totalHours / 24);
+      const remHours = totalHours % 24;
+      const dayLabel = days === 1 ? 'día' : 'días';
+      text = remHours > 0 ? `${days} ${dayLabel} ${remHours} h` : `${days} ${dayLabel}`;
+    }
+  }
+
+  return isNegative ? `-${text}` : text;
+}
+
 export function summarizeWallet(movements: WalletMovementEntity[]): WalletSummary {
   const sorted = [...movements].sort((a, b) => {
     if (a.timestampMillis !== b.timestampMillis) {
@@ -55,11 +91,17 @@ export function summarizeWallet(movements: WalletMovementEntity[]): WalletSummar
   });
 
   let runningBalance = 0;
+  let pendingWithdrawalsCount = 0;
+  let pendingWithdrawalsExpectedNetClp = 0;
   const items: WalletMovementSummaryItem[] = [];
 
   for (const movement of sorted) {
     const delta = signedDeltaClp(movement);
     runningBalance += delta;
+    if (movement.type === 'RETIRO' && resolveWithdrawalStatus(movement) === 'EN_CAMINO') {
+      pendingWithdrawalsCount += 1;
+      pendingWithdrawalsExpectedNetClp += Math.max(0, movement.netAmountClp);
+    }
     items.push({
       movement,
       signedDeltaClp: delta,
@@ -69,6 +111,8 @@ export function summarizeWallet(movements: WalletMovementEntity[]): WalletSummar
 
   return {
     balanceClp: runningBalance,
+    pendingWithdrawalsCount,
+    pendingWithdrawalsExpectedNetClp,
     items: items.reverse(),
   };
 }

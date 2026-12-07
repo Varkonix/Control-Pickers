@@ -2,11 +2,13 @@ import React, { useState } from 'react';
 import { ArrowLeft, ArrowRight, CheckCircle2 } from 'lucide-react';
 import { formatClp, formatPercent, parseRetentionInput } from '../domain/calculations';
 import { getPaymentPeriodFullTitle } from '../domain/chileCalendar';
+import { useKeyboardOpen } from '../hooks/useIOSViewport';
 import { useAppState } from '../state/AppStateContext';
 import type { PaymentPeriodType } from '../types/models';
 
 export const WizardScreen: React.FC = () => {
   const { completeWizard, skipWizard } = useAppState();
+  const isKeyboardOpen = useKeyboardOpen();
 
   const [step, setStep] = useState<1 | 2 | 3 | 4 | 5>(1);
   const [weekdayBaseText, setWeekdayBaseText] = useState('1500');
@@ -57,7 +59,7 @@ export const WizardScreen: React.FC = () => {
   };
 
   return (
-    <div className="h-full w-full bg-[#F0F4F8] flex flex-col overflow-hidden">
+    <div className="h-[100dvh] w-full bg-[#F0F4F8] flex flex-col overflow-hidden">
       {/* Header */}
       <header
         className="shrink-0 w-full pb-8 text-white"
@@ -87,7 +89,11 @@ export const WizardScreen: React.FC = () => {
       {/* Main central card */}
       <main
         className="flex-1 min-h-0 overflow-y-auto scroll-region no-scrollbar px-safe -mt-4 pt-1"
-        style={{ paddingBottom: 'calc(1.5rem + var(--keyboard-height, 0px))' }}
+        style={{
+          paddingBottom: isKeyboardOpen
+            ? 'calc(1.5rem + var(--keyboard-height, 0px))'
+            : 'calc(7.5rem + env(safe-area-inset-bottom, 0px))',
+        }}
       >
         <div className="max-w-[580px] mx-auto bg-white border border-[#D9E2EC] rounded-[18px] p-5 shadow-sm">
           {step === 1 && (
@@ -348,12 +354,13 @@ export const WizardScreen: React.FC = () => {
       </main>
 
       {/* Fixed bottom action bar */}
-      <footer
-        className="shrink-0 bg-white border-t border-[#D9E2EC] shadow-[0_-4px_12px_rgba(16,42,67,0.06)] px-safe pt-3"
-        style={{
-          paddingBottom: 'calc(0.75rem + env(safe-area-inset-bottom, 0px))',
-        }}
-      >
+      {!isKeyboardOpen && (
+        <footer
+          className="fixed bottom-0 left-0 right-0 z-30 bg-white border-t border-[#D9E2EC] shadow-[0_-4px_12px_rgba(16,42,67,0.06)] px-safe pt-3"
+          style={{
+            paddingBottom: 'calc(0.75rem + env(safe-area-inset-bottom, 0px))',
+          }}
+        >
         <div className="max-w-[580px] mx-auto space-y-2">
           <div className="flex items-center gap-3">
             {step > 1 && (
@@ -402,7 +409,8 @@ export const WizardScreen: React.FC = () => {
             </div>
           )}
         </div>
-      </footer>
+        </footer>
+      )}
     </div>
   );
 };

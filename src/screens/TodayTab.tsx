@@ -1,4 +1,5 @@
 import React, { useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   AlertCircle,
   Camera,
@@ -551,72 +552,78 @@ export const TodayTab: React.FC = () => {
       )}
 
       {/* Bottom Sheet: Leer boleta o captura */}
-      {showScanSheet && (
-        <div
-          className="fixed top-0 left-0 right-0 z-50 bg-[#0B1F33]/55 backdrop-blur-[2px] flex items-end sm:items-center justify-center"
-          style={{ height: 'var(--visual-viewport-height, 100dvh)' }}
-          onClick={() => setShowScanSheet(false)}
-        >
+      {showScanSheet &&
+        createPortal(
           <div
-            className="bg-white w-full sm:max-w-[440px] rounded-t-[24px] sm:rounded-[20px] border border-[#D9E2EC] px-5 pt-5 space-y-3 shadow-2xl"
+            className="fixed left-0 right-0 z-50 bg-[#0B1F33]/55 backdrop-blur-[2px] flex items-end sm:items-center justify-center pt-[calc(12px+env(safe-area-inset-top,0px))]"
             style={{
-              paddingBottom: 'calc(1.25rem + env(safe-area-inset-bottom, 0px))',
+              top: 'var(--visual-viewport-top, 0px)',
+              height: 'var(--visual-viewport-height, 100dvh)',
             }}
-            onClick={(e) => e.stopPropagation()}
+            onClick={() => setShowScanSheet(false)}
           >
-            <div className="w-10 h-1.5 bg-[#D9E2EC] rounded-full mx-auto sm:hidden" />
-            <div>
-              <h3 className="text-[18px] font-bold text-[#102A43]">
-                Leer boleta o captura
-              </h3>
-              <p className="text-[13px] text-[#486581] mt-1">
-                Elige una imagen de tu galería o toma una foto para detectar el código de orden y contar los SKUs.
-              </p>
-            </div>
+            <div
+              className="bg-white w-full sm:max-w-[440px] rounded-t-[24px] sm:rounded-[20px] border border-[#D9E2EC] px-5 pt-5 pb-[calc(5rem+env(safe-area-inset-bottom,0px))] sm:pb-5 space-y-3 shadow-2xl overflow-y-auto scroll-region no-scrollbar"
+              style={{
+                maxHeight:
+                  'calc(min(100dvh, var(--visual-viewport-height, 100dvh)) - 24px - env(safe-area-inset-top, 0px))',
+              }}
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="w-10 h-1.5 bg-[#D9E2EC] rounded-full mx-auto sm:hidden" />
+              <div>
+                <h3 className="text-[18px] font-bold text-[#102A43]">
+                  Leer boleta o captura
+                </h3>
+                <p className="text-[13px] text-[#486581] mt-1">
+                  Elige una imagen de tu galería o toma una foto para detectar el código de orden y contar los SKUs.
+                </p>
+              </div>
 
-            <div className="space-y-2.5 pt-1">
-              <button
-                type="button"
-                onClick={handleCameraOption}
-                className="w-full p-3.5 rounded-[14px] border border-[#D9E2EC] bg-[#F0F4F8]/70 hover:bg-[#E6EEF6] flex items-center gap-3 text-left cursor-pointer"
-              >
-                <div className="w-10 h-10 rounded-[10px] bg-[#102A43] text-white flex items-center justify-center shrink-0">
-                  <Camera className="w-5 h-5" />
-                </div>
-                <div>
-                  <div className="text-[14px] font-bold text-[#102A43]">
-                    Tomar foto con cámara
+              <div className="space-y-2.5 pt-1">
+                <button
+                  type="button"
+                  onClick={handleCameraOption}
+                  className="w-full p-3.5 rounded-[14px] border border-[#D9E2EC] bg-[#F0F4F8]/70 hover:bg-[#E6EEF6] flex items-center gap-3 text-left cursor-pointer"
+                >
+                  <div className="w-10 h-10 rounded-[10px] bg-[#102A43] text-white flex items-center justify-center shrink-0">
+                    <Camera className="w-5 h-5" />
                   </div>
-                  <div className="text-[12px] text-[#486581]">
-                    Fotografía la boleta o pantalla directamente
+                  <div>
+                    <div className="text-[14px] font-bold text-[#102A43]">
+                      Tomar foto con cámara
+                    </div>
+                    <div className="text-[12px] text-[#486581]">
+                      Fotografía la boleta o pantalla directamente
+                    </div>
                   </div>
-                </div>
-              </button>
+                </button>
 
-              <button
-                type="button"
-                onClick={() => {
-                  setShowScanSheet(false);
-                  galleryInputRef.current?.click();
-                }}
-                className="w-full p-3.5 rounded-[14px] border border-[#D9E2EC] bg-[#F0F4F8]/70 hover:bg-[#E6EEF6] flex items-center gap-3 text-left cursor-pointer"
-              >
-                <div className="w-10 h-10 rounded-[10px] bg-[#E6EEF6] text-[#102A43] border border-[#D9E2EC] flex items-center justify-center shrink-0">
-                  <ImageIcon className="w-5 h-5" />
-                </div>
-                <div>
-                  <div className="text-[14px] font-bold text-[#102A43]">
-                    Elegir captura desde galería
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowScanSheet(false);
+                    galleryInputRef.current?.click();
+                  }}
+                  className="w-full p-3.5 rounded-[14px] border border-[#D9E2EC] bg-[#F0F4F8]/70 hover:bg-[#E6EEF6] flex items-center gap-3 text-left cursor-pointer"
+                >
+                  <div className="w-10 h-10 rounded-[10px] bg-[#E6EEF6] text-[#102A43] border border-[#D9E2EC] flex items-center justify-center shrink-0">
+                    <ImageIcon className="w-5 h-5" />
                   </div>
-                  <div className="text-[12px] text-[#486581]">
-                    Selecciona una captura de pantalla o foto guardada
+                  <div>
+                    <div className="text-[14px] font-bold text-[#102A43]">
+                      Elegir captura desde galería
+                    </div>
+                    <div className="text-[12px] text-[#486581]">
+                      Selecciona una captura de pantalla o foto guardada
+                    </div>
                   </div>
-                </div>
-              </button>
+                </button>
+              </div>
             </div>
-          </div>
-        </div>
-      )}
+          </div>,
+          document.body
+        )}
 
       {/* Modals */}
       {showCameraModal && (

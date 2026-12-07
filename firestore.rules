@@ -144,6 +144,8 @@ service cloud.firestore {
         data.keys().hasOnly([
           'type', 'amountClp', 'timestampMillis', 'linkedPaymentSyncId',
           'discountClp', 'netAmountClp',
+          'withdrawalStatus', 'receivedAmountClp', 'receivedDifferenceClp',
+          'receivedAtMillis', 'deliveryDurationMillis',
           'updatedAtMillis', 'deleted', 'createdAt', 'updatedAt'
         ]) &&
         data.type is string && data.type in ['INGRESO', 'RETIRO', 'AJUSTE'] &&
@@ -154,8 +156,13 @@ service cloud.firestore {
         ) &&
         data.timestampMillis is int && data.timestampMillis >= 0 &&
         (!('linkedPaymentSyncId' in data) || data.linkedPaymentSyncId == null || (data.linkedPaymentSyncId is string && data.linkedPaymentSyncId.size() >= 1 && data.linkedPaymentSyncId.size() <= 128)) &&
-        (!('discountClp' in data) || (data.discountClp is int && data.discountClp >= 0 && (data.type != 'RETIRO' || data.discountClp <= data.amountClp))) &&
-        (!('netAmountClp' in data) || (data.netAmountClp is int && data.netAmountClp >= 0 && (data.type != 'RETIRO' || data.netAmountClp <= data.amountClp))) &&
+        (!('discountClp' in data) || data.discountClp == null || (data.discountClp is int && data.discountClp >= 0 && (data.type != 'RETIRO' || data.discountClp <= data.amountClp))) &&
+        (!('netAmountClp' in data) || data.netAmountClp == null || (data.netAmountClp is int && data.netAmountClp >= 0 && (data.type != 'RETIRO' || data.netAmountClp <= data.amountClp))) &&
+        (!('withdrawalStatus' in data) || data.withdrawalStatus == null || (data.withdrawalStatus is string && data.withdrawalStatus.size() <= 20 && data.withdrawalStatus in ['EN_CAMINO', 'RECIBIDO'])) &&
+        (!('receivedAmountClp' in data) || data.receivedAmountClp == null || (data.receivedAmountClp is int && data.receivedAmountClp >= 0)) &&
+        (!('receivedDifferenceClp' in data) || data.receivedDifferenceClp == null || data.receivedDifferenceClp is int) &&
+        (!('receivedAtMillis' in data) || data.receivedAtMillis == null || (data.receivedAtMillis is int && data.receivedAtMillis >= 0)) &&
+        (!('deliveryDurationMillis' in data) || data.deliveryDurationMillis == null || data.deliveryDurationMillis is int) &&
         data.updatedAtMillis is int && data.updatedAtMillis >= 0 &&
         data.deleted is bool &&
         data.createdAt is timestamp &&
@@ -288,6 +295,8 @@ service cloud.firestore {
             incoming().diff(existing()).affectedKeys().hasOnly([
               'type', 'amountClp', 'timestampMillis', 'linkedPaymentSyncId',
               'discountClp', 'netAmountClp',
+              'withdrawalStatus', 'receivedAmountClp', 'receivedDifferenceClp',
+              'receivedAtMillis', 'deliveryDurationMillis',
               'updatedAtMillis', 'deleted', 'updatedAt'
             ]) ||
             incoming().diff(existing()).affectedKeys().hasOnly(['deleted', 'updatedAtMillis', 'updatedAt'])

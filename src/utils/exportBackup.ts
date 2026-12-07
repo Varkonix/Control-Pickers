@@ -26,6 +26,7 @@ import {
   type TombstoneEntityType,
   type WalletMovementEntity,
   type WalletMovementType,
+  type WithdrawalStatus,
 } from '../types/models';
 
 export const CURRENT_BACKUP_VERSION = 2;
@@ -463,6 +464,11 @@ export function exportJsonBackup(params: {
       updatedAtMillis: w.updatedAtMillis,
       discountClp: w.type === 'RETIRO' ? w.discountClp : 0,
       netAmountClp: w.type === 'RETIRO' ? w.netAmountClp : 0,
+      withdrawalStatus: w.withdrawalStatus ?? null,
+      receivedAmountClp: w.receivedAmountClp ?? null,
+      receivedDifferenceClp: w.receivedDifferenceClp ?? null,
+      receivedAtMillis: w.receivedAtMillis ?? null,
+      deliveryDurationMillis: w.deliveryDurationMillis ?? null,
     })),
     receivedPayments: params.receivedPayments.map((p) => ({
       id: p.id,
@@ -734,6 +740,57 @@ export function parseAndValidateBackupJson(rawText: string): BackupPayloadV1 {
         }
       }
 
+      let withdrawalStatus: WithdrawalStatus | null = null;
+      if (w.withdrawalStatus !== undefined && w.withdrawalStatus !== null) {
+        if (w.withdrawalStatus !== 'EN_CAMINO' && w.withdrawalStatus !== 'RECIBIDO') {
+          throw new Error(`Estado de retiro inválido en '${ctx}.withdrawalStatus'.`);
+        }
+        withdrawalStatus = w.withdrawalStatus;
+      }
+
+      let receivedAmountClp: number | null = null;
+      if (w.receivedAmountClp !== undefined && w.receivedAmountClp !== null) {
+        if (
+          typeof w.receivedAmountClp !== 'number' ||
+          !Number.isInteger(w.receivedAmountClp) ||
+          w.receivedAmountClp < 0
+        ) {
+          throw new Error(`Monto real recibido inválido en '${ctx}.receivedAmountClp'.`);
+        }
+        receivedAmountClp = w.receivedAmountClp;
+      }
+
+      let receivedDifferenceClp: number | null = null;
+      if (w.receivedDifferenceClp !== undefined && w.receivedDifferenceClp !== null) {
+        if (typeof w.receivedDifferenceClp !== 'number' || !Number.isInteger(w.receivedDifferenceClp)) {
+          throw new Error(`Diferencia recibida inválida en '${ctx}.receivedDifferenceClp'.`);
+        }
+        receivedDifferenceClp = w.receivedDifferenceClp;
+      }
+
+      let receivedAtMillis: number | null = null;
+      if (w.receivedAtMillis !== undefined && w.receivedAtMillis !== null) {
+        if (
+          typeof w.receivedAtMillis !== 'number' ||
+          !Number.isInteger(w.receivedAtMillis) ||
+          w.receivedAtMillis < 0
+        ) {
+          throw new Error(`Fecha de recepción inválida en '${ctx}.receivedAtMillis'.`);
+        }
+        receivedAtMillis = w.receivedAtMillis;
+      }
+
+      let deliveryDurationMillis: number | null = null;
+      if (w.deliveryDurationMillis !== undefined && w.deliveryDurationMillis !== null) {
+        if (
+          typeof w.deliveryDurationMillis !== 'number' ||
+          !Number.isInteger(w.deliveryDurationMillis)
+        ) {
+          throw new Error(`Duración de entrega inválida en '${ctx}.deliveryDurationMillis'.`);
+        }
+        deliveryDurationMillis = w.deliveryDurationMillis;
+      }
+
       walletMovements.push({
         id,
         syncId,
@@ -743,6 +800,11 @@ export function parseAndValidateBackupJson(rawText: string): BackupPayloadV1 {
         linkedPaymentSyncId: rawLinked,
         discountClp,
         netAmountClp,
+        withdrawalStatus,
+        receivedAmountClp,
+        receivedDifferenceClp,
+        receivedAtMillis,
+        deliveryDurationMillis,
         updatedAtMillis,
       });
     });

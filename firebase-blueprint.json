@@ -301,6 +301,28 @@
         "netAmountClp": {
           "type": "integer"
         },
+        "withdrawalStatus": {
+          "type": "string",
+          "maxLength": 20,
+          "enum": ["EN_CAMINO", "RECIBIDO"],
+          "description": "Estado opcional del retiro (EN_CAMINO o RECIBIDO)"
+        },
+        "receivedAmountClp": {
+          "type": "integer",
+          "description": "Monto real recibido en CLP (>= 0)"
+        },
+        "receivedDifferenceClp": {
+          "type": "integer",
+          "description": "Diferencia con signo entre monto real recibido y neto esperado en CLP"
+        },
+        "receivedAtMillis": {
+          "type": "integer",
+          "description": "Epoch ms cuando el retiro fue recibido (>= 0)"
+        },
+        "deliveryDurationMillis": {
+          "type": "integer",
+          "description": "Tiempo de demora con signo en milisegundos"
+        },
         "updatedAtMillis": {
           "type": "integer"
         },

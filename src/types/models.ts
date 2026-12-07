@@ -14,6 +14,8 @@ export type TombstoneEntityType =
 
 export type WalletMovementType = 'INGRESO' | 'RETIRO' | 'AJUSTE';
 
+export type WithdrawalStatus = 'EN_CAMINO' | 'RECIBIDO';
+
 export type WithdrawalDiscountType = 'NONE' | 'PERCENTAGE' | 'FIXED_AMOUNT' | 'FREE';
 
 export type PaymentComparisonStatus = 'NO_ORDERS' | 'INCOMPLETE' | 'COMPLETE' | 'OVERPAID';
@@ -79,6 +81,11 @@ export interface WalletMovementEntity {
   linkedPaymentSyncId: string | null;
   discountClp: number;
   netAmountClp: number;
+  withdrawalStatus?: WithdrawalStatus | null;
+  receivedAmountClp?: number | null;
+  receivedDifferenceClp?: number | null;
+  receivedAtMillis?: number | null;
+  deliveryDurationMillis?: number | null;
   updatedAtMillis: number;
 }
 

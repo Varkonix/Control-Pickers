@@ -39,6 +39,7 @@ import type {
   TombstoneEntityType,
   WalletMovementEntity,
   WalletMovementType,
+  WithdrawalStatus,
 } from '../types/models';
 import {
   auth,
@@ -186,6 +187,11 @@ interface RemoteWalletMovementDoc {
   linkedPaymentSyncId: string | null;
   discountClp: number;
   netAmountClp: number;
+  withdrawalStatus: WithdrawalStatus | null;
+  receivedAmountClp: number | null;
+  receivedDifferenceClp: number | null;
+  receivedAtMillis: number | null;
+  deliveryDurationMillis: number | null;
   updatedAtMillis: number;
   deleted: boolean;
 }
@@ -294,6 +300,27 @@ function parseRemoteWalletMovement(
       ? data.linkedPaymentSyncId.trim().slice(0, 128)
       : null;
 
+  const withdrawalStatus: WithdrawalStatus | null =
+    data.withdrawalStatus === 'EN_CAMINO' || data.withdrawalStatus === 'RECIBIDO'
+      ? data.withdrawalStatus
+      : null;
+  const receivedAmountClp =
+    typeof data.receivedAmountClp === 'number' && Number.isFinite(data.receivedAmountClp)
+      ? Math.max(0, Math.round(data.receivedAmountClp))
+      : null;
+  const receivedDifferenceClp =
+    typeof data.receivedDifferenceClp === 'number' && Number.isFinite(data.receivedDifferenceClp)
+      ? Math.round(data.receivedDifferenceClp)
+      : null;
+  const receivedAtMillis =
+    typeof data.receivedAtMillis === 'number' && Number.isFinite(data.receivedAtMillis)
+      ? Math.max(0, Math.round(data.receivedAtMillis))
+      : null;
+  const deliveryDurationMillis =
+    typeof data.deliveryDurationMillis === 'number' && Number.isFinite(data.deliveryDurationMillis)
+      ? Math.round(data.deliveryDurationMillis)
+      : null;
+
   return {
     syncId,
     type,
@@ -302,6 +329,11 @@ function parseRemoteWalletMovement(
     linkedPaymentSyncId,
     discountClp,
     netAmountClp,
+    withdrawalStatus,
+    receivedAmountClp,
+    receivedDifferenceClp,
+    receivedAtMillis,
+    deliveryDurationMillis,
     updatedAtMillis: Math.max(0, Math.round(Number(data.updatedAtMillis ?? 0))),
     deleted: Boolean(data.deleted),
   };
@@ -338,7 +370,12 @@ function walletMovementCoreDiffers(
     local.timestampMillis !== remote.timestampMillis ||
     localLinked !== remoteLinked ||
     localDisc !== remoteDisc ||
-    localNet !== remoteNet
+    localNet !== remoteNet ||
+    (local.withdrawalStatus ?? null) !== (remote.withdrawalStatus ?? null) ||
+    (local.receivedAmountClp ?? null) !== (remote.receivedAmountClp ?? null) ||
+    (local.receivedDifferenceClp ?? null) !== (remote.receivedDifferenceClp ?? null) ||
+    (local.receivedAtMillis ?? null) !== (remote.receivedAtMillis ?? null) ||
+    (local.deliveryDurationMillis ?? null) !== (remote.deliveryDurationMillis ?? null)
   );
 }
 
@@ -491,6 +528,21 @@ function toWalletMovementCreatePayload(m: WalletMovementEntity, deleted: boolean
     payload.discountClp = disc;
     payload.netAmountClp = net;
   }
+  if (m.withdrawalStatus === 'EN_CAMINO' || m.withdrawalStatus === 'RECIBIDO') {
+    payload.withdrawalStatus = m.withdrawalStatus;
+  }
+  if (typeof m.receivedAmountClp === 'number' && Number.isFinite(m.receivedAmountClp)) {
+    payload.receivedAmountClp = Math.max(0, Math.round(m.receivedAmountClp));
+  }
+  if (typeof m.receivedDifferenceClp === 'number' && Number.isFinite(m.receivedDifferenceClp)) {
+    payload.receivedDifferenceClp = Math.round(m.receivedDifferenceClp);
+  }
+  if (typeof m.receivedAtMillis === 'number' && Number.isFinite(m.receivedAtMillis)) {
+    payload.receivedAtMillis = Math.max(0, Math.round(m.receivedAtMillis));
+  }
+  if (typeof m.deliveryDurationMillis === 'number' && Number.isFinite(m.deliveryDurationMillis)) {
+    payload.deliveryDurationMillis = Math.round(m.deliveryDurationMillis);
+  }
   return payload;
 }
 
@@ -509,6 +561,26 @@ function toWalletMovementUpdatePayload(m: WalletMovementEntity, deleted: boolean
     linkedPaymentSyncId: linked ? linked.slice(0, 128) : deleteField(),
     discountClp: isRetiro ? disc : deleteField(),
     netAmountClp: isRetiro ? net : deleteField(),
+    withdrawalStatus:
+      m.withdrawalStatus === 'EN_CAMINO' || m.withdrawalStatus === 'RECIBIDO'
+        ? m.withdrawalStatus
+        : deleteField(),
+    receivedAmountClp:
+      typeof m.receivedAmountClp === 'number' && Number.isFinite(m.receivedAmountClp)
+        ? Math.max(0, Math.round(m.receivedAmountClp))
+        : deleteField(),
+    receivedDifferenceClp:
+      typeof m.receivedDifferenceClp === 'number' && Number.isFinite(m.receivedDifferenceClp)
+        ? Math.round(m.receivedDifferenceClp)
+        : deleteField(),
+    receivedAtMillis:
+      typeof m.receivedAtMillis === 'number' && Number.isFinite(m.receivedAtMillis)
+        ? Math.max(0, Math.round(m.receivedAtMillis))
+        : deleteField(),
+    deliveryDurationMillis:
+      typeof m.deliveryDurationMillis === 'number' && Number.isFinite(m.deliveryDurationMillis)
+        ? Math.round(m.deliveryDurationMillis)
+        : deleteField(),
     updatedAtMillis: Math.max(0, Math.round(m.updatedAtMillis)),
     deleted,
     updatedAt: serverTimestamp(),
@@ -1292,6 +1364,11 @@ export class CloudSyncManager {
             linkedPaymentSyncId: rw.linkedPaymentSyncId,
             discountClp: rw.discountClp,
             netAmountClp: rw.netAmountClp,
+            withdrawalStatus: rw.withdrawalStatus,
+            receivedAmountClp: rw.receivedAmountClp,
+            receivedDifferenceClp: rw.receivedDifferenceClp,
+            receivedAtMillis: rw.receivedAtMillis,
+            deliveryDurationMillis: rw.deliveryDurationMillis,
             updatedAtMillis: rw.updatedAtMillis,
           });
           plan.summary.overwriteLocalCount++;
@@ -1320,6 +1397,11 @@ export class CloudSyncManager {
             linkedPaymentSyncId: rw.linkedPaymentSyncId,
             discountClp: rw.discountClp,
             netAmountClp: rw.netAmountClp,
+            withdrawalStatus: rw.withdrawalStatus,
+            receivedAmountClp: rw.receivedAmountClp,
+            receivedDifferenceClp: rw.receivedDifferenceClp,
+            receivedAtMillis: rw.receivedAtMillis,
+            deliveryDurationMillis: rw.deliveryDurationMillis,
             updatedAtMillis: tomb.deletedAtMillis,
           },
           deleted: true,
@@ -1337,6 +1419,11 @@ export class CloudSyncManager {
           linkedPaymentSyncId: rw.linkedPaymentSyncId,
           discountClp: rw.discountClp,
           netAmountClp: rw.netAmountClp,
+          withdrawalStatus: rw.withdrawalStatus,
+          receivedAmountClp: rw.receivedAmountClp,
+          receivedDifferenceClp: rw.receivedDifferenceClp,
+          receivedAtMillis: rw.receivedAtMillis,
+          deliveryDurationMillis: rw.deliveryDurationMillis,
           updatedAtMillis: rw.updatedAtMillis,
         });
         plan.summary.insertLocalCount++;
@@ -2038,6 +2125,11 @@ export class CloudSyncManager {
                       linkedPaymentSyncId: rw.linkedPaymentSyncId,
                       discountClp: rw.discountClp,
                       netAmountClp: rw.netAmountClp,
+                      withdrawalStatus: rw.withdrawalStatus,
+                      receivedAmountClp: rw.receivedAmountClp,
+                      receivedDifferenceClp: rw.receivedDifferenceClp,
+                      receivedAtMillis: rw.receivedAtMillis,
+                      deliveryDurationMillis: rw.deliveryDurationMillis,
                       updatedAtMillis: rw.updatedAtMillis,
                     });
                   }
@@ -2056,6 +2148,11 @@ export class CloudSyncManager {
                     linkedPaymentSyncId: rw.linkedPaymentSyncId,
                     discountClp: rw.discountClp,
                     netAmountClp: rw.netAmountClp,
+                    withdrawalStatus: rw.withdrawalStatus,
+                    receivedAmountClp: rw.receivedAmountClp,
+                    receivedDifferenceClp: rw.receivedDifferenceClp,
+                    receivedAtMillis: rw.receivedAtMillis,
+                    deliveryDurationMillis: rw.deliveryDurationMillis,
                     updatedAtMillis: rw.updatedAtMillis,
                   });
                 }

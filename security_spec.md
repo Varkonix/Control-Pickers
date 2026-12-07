@@ -7,7 +7,7 @@
 4. `settings` subcollection only permits the single document `tariff_config`.
 5. `daily_notes/{dateIso}` and `manual_holidays/{dateIso}` require `incoming().dateIso == dateIso` on create and `incoming().dateIso == existing().dateIso` on update.
 6. `orders`, `bonuses`, `wallet_movements`, and `received_payments` require `createdAt == request.time` on create and `incoming().createdAt == existing().createdAt` (immutable) on update.
-7. `wallet_movements` enforces `amountClp >= 1` for `INGRESO`/`RETIRO`, signed `int` for `AJUSTE`, optional `linkedPaymentSyncId` (1..128), and `0 <= discountClp, netAmountClp <= amountClp` when `type == 'RETIRO'`.
+7. `wallet_movements` enforces `amountClp >= 1` for `INGRESO`/`RETIRO`, signed `int` for `AJUSTE`, optional `linkedPaymentSyncId` (1..128), `0 <= discountClp, netAmountClp <= amountClp` when `type == 'RETIRO'`, and optional withdrawal tracking fields (`withdrawalStatus` in `['EN_CAMINO', 'RECIBIDO']`, `receivedAmountClp >= 0`, signed `receivedDifferenceClp`, `receivedAtMillis >= 0`, signed `deliveryDurationMillis`).
 8. `received_payments` enforces `amountClp >= 1`, `yyyy-MM-dd` `dateIso`, and `note` <= 300 chars.
 9. All mutations require `updatedAt == request.time` and enforce exact allowed field keys (`keys().hasAll(...) && keys().hasOnly(...)` on create; `affectedKeys().hasOnly(...)` on update).
 
