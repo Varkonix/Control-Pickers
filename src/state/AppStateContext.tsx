@@ -24,6 +24,7 @@ import {
   summarizeWallet,
   type WalletSummary,
 } from '../domain/walletEngine';
+import { trackOrderSaved, trackReceiptScanUsed } from '../firebase/analytics';
 import { CloudSyncManager, hasPendingAuthRedirect } from '../firebase/cloudSync';
 import { auth } from '../firebase/firebaseApp';
 import {
@@ -644,6 +645,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
 
   const scanReceiptFile = useCallback(
     async (file: Blob) => {
+      trackReceiptScanUsed();
       setReceiptScanState({ status: 'loading', message: 'Leyendo boleta...', attempt: 1 });
       try {
         const payload = await preprocessReceiptImage(file);
@@ -762,6 +764,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
       });
 
       setOrders((prev) => [...prev, created]);
+      trackOrderSaved();
 
       if (canPushToCloud() && syncStateRef.current.userUid) {
         void cloudSyncRef.current?.pushOrder(syncStateRef.current.userUid, created, false);

@@ -1,8 +1,9 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { BarChart3, CalendarDays, History, Wallet, X } from 'lucide-react';
 import { SyncConflictConfirmDialog } from './components/CommonDialogs';
 import { ControlPickersHeader } from './components/ControlPickersHeader';
 import { ErrorBoundary } from './components/ErrorBoundary';
+import { trackAppOpen, trackWalletOpened } from './firebase/analytics';
 import { HistoryTab } from './screens/HistoryTab';
 import { MetricsTab } from './screens/MetricsTab';
 import { SettingsScreen } from './screens/SettingsScreen';
@@ -65,6 +66,9 @@ function MainShell() {
   const switchTab = (next: MainTab) => {
     if (activeTab === 'TODAY' && next !== 'TODAY') {
       flushDraft();
+    }
+    if (next === 'WALLET' && activeTab !== 'WALLET') {
+      trackWalletOpened();
     }
     setActiveTab(next);
   };
@@ -220,6 +224,14 @@ const Snackbar: React.FC<{ message: string; onDismiss: () => void }> = ({
 };
 
 export default function App() {
+  const didTrackOpenRef = useRef(false);
+
+  useEffect(() => {
+    if (didTrackOpenRef.current) return;
+    didTrackOpenRef.current = true;
+    trackAppOpen();
+  }, []);
+
   return (
     <ErrorBoundary>
       <AppStateProvider>

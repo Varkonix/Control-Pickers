@@ -33,6 +33,10 @@ import {
   resolveDateTariffInfo,
   weekMondayIso,
 } from '../domain/chileCalendar';
+import {
+  isAnalyticsEnabled,
+  setAnalyticsEnabled as setAnalyticsEnabledPref,
+} from '../firebase/analytics';
 import { useAppState } from '../state/AppStateContext';
 import type { BonusEntity, PaymentPeriodType, TariffConfig } from '../types/models';
 import {
@@ -103,6 +107,9 @@ export const SettingsScreen: React.FC<{
     useState<BackupPayloadV1 | null>(null);
   const [pendingScopeTariff, setPendingScopeTariff] = useState<TariffConfig | null>(
     null
+  );
+  const [analyticsEnabled, setAnalyticsEnabled] = useState<boolean>(() =>
+    isAnalyticsEnabled()
   );
 
   const restoreFileInputRef = useRef<HTMLInputElement | null>(null);
@@ -686,6 +693,45 @@ export const SettingsScreen: React.FC<{
                 {syncState.errorMessage}
               </p>
             )}
+          </section>
+
+          {/* Card 7: Estadísticas de uso anónimas */}
+          <section className="bg-white border border-[#D9E2EC] rounded-[18px] p-4 shadow-[0_1px_2px_rgba(16,42,67,0.04)]">
+            <div className="flex items-center justify-between gap-3">
+              <div className="min-w-0">
+                <div className="text-[14px] font-semibold text-[#102A43]">
+                  Compartir estadísticas de uso anónimas
+                </div>
+                <p className="text-[12.5px] text-[#486581] mt-0.5">
+                  Ayuda a mejorar la versión web registrando uso básico sin datos personales ni financieros.
+                </p>
+              </div>
+
+              <button
+                type="button"
+                role="switch"
+                aria-checked={analyticsEnabled}
+                aria-label="Compartir estadísticas de uso anónimas"
+                onClick={() => {
+                  const next = !analyticsEnabled;
+                  setAnalyticsEnabled(next);
+                  setAnalyticsEnabledPref(next);
+                }}
+                className="w-12 h-11 flex items-center justify-center cursor-pointer shrink-0"
+              >
+                <span
+                  className={`w-12 h-7 rounded-full transition-colors p-0.5 flex items-center ${
+                    analyticsEnabled ? 'bg-[#059669]' : 'bg-[#CBD5E1]'
+                  }`}
+                >
+                  <span
+                    className={`block w-6 h-6 rounded-full bg-white shadow transition-transform ${
+                      analyticsEnabled ? 'translate-x-5' : 'translate-x-0'
+                    }`}
+                  />
+                </span>
+              </button>
+            </div>
           </section>
 
           {/* PWA install prompt (auto-hidden when already installed) */}

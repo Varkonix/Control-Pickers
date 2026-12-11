@@ -18,15 +18,22 @@ import {
 } from 'firebase/firestore';
 import firebaseConfig from '../../firebase-applet-config.json';
 
+// Measurement ID de Firebase Analytics
+export const FIREBASE_MEASUREMENT_ID = 'G-F11BRWVF2H';
+
+export const resolvedMeasurementId =
+  FIREBASE_MEASUREMENT_ID.trim() || firebaseConfig.measurementId || '';
+
 const runtimeFirebaseConfig = {
   ...firebaseConfig,
+  measurementId: resolvedMeasurementId,
   authDomain:
     typeof window !== 'undefined' && window.location.protocol === 'https:' && window.location.host
       ? window.location.host
       : firebaseConfig.authDomain,
 };
 
-const app = initializeApp(runtimeFirebaseConfig);
+export const app = initializeApp(runtimeFirebaseConfig);
 
 export const db = initializeFirestore(
   app,
