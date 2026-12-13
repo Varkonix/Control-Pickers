@@ -231,7 +231,7 @@ export const WalletWithdrawDialog: React.FC<{
 
         <div>
           <label className="block text-[12px] font-semibold text-[#486581] mb-1">
-            Monto retirado de Subale ($ CLP)
+            Monto retirado de Saldo para retirar ($ CLP)
           </label>
           <input
             type="text"
@@ -564,7 +564,7 @@ export const WalletMarkWithdrawalReceivedDialog: React.FC<{
 
           <div className="rounded-[12px] bg-[#F0F4F8] border border-[#D9E2EC] p-3 space-y-1 text-[12.5px] tabular-nums">
             <div className="flex justify-between">
-              <span className="text-[#486581]">Retirado de Subale</span>
+              <span className="text-[#486581]">Retirado de Saldo para retirar</span>
               <strong className="text-[#102A43]">{formatClp(movement.amountClp)}</strong>
             </div>
             <div className="flex justify-between">
@@ -759,7 +759,7 @@ export const WalletAdjustBalanceDialog: React.FC<{
         <div className="space-y-3.5">
           <h2 className="text-[18px] font-bold text-[#102A43]">Actualizar saldo real</h2>
           <p className="text-[13.5px] text-[#486581]">
-            Ingresa el saldo exacto que ves en Subale. Se creará un ajuste por la diferencia sin borrar tu historial.
+            Ingresa el saldo exacto que ves en Saldo para retirar. Se creará un ajuste por la diferencia sin borrar tu historial.
           </p>
 
           <div className="rounded-[12px] bg-[#F0F4F8] border border-[#D9E2EC] px-3.5 py-2.5 flex justify-between items-center text-[13px] tabular-nums">
@@ -769,7 +769,7 @@ export const WalletAdjustBalanceDialog: React.FC<{
 
           <div>
             <label className="block text-[12px] font-semibold text-[#486581] mb-1">
-              Saldo real en Subale ($ CLP)
+              Saldo real en Saldo para retirar ($ CLP)
             </label>
             <input
               type="text"

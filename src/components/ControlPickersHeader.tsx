@@ -8,7 +8,7 @@ import {
 } from '../domain/chileCalendar';
 import { useAppState } from '../state/AppStateContext';
 
-const APP_ICON_PATH = '/src/assets/images/control_pickers_icon_1795979125879.jpg';
+const APP_ICON_PATH = '/assets/aistudio/image_e1baa665.png';
 
 export const ControlPickersHeader: React.FC<{
   onOpenSettings: () => void;
@@ -53,17 +53,17 @@ export const ControlPickersHeader: React.FC<{
         <div className="max-w-[640px] mx-auto flex items-center justify-between gap-3">
           {/* Left: App Icon + Title + Badge + Subtitle */}
           <div className="flex items-center gap-3 min-w-0">
-            <div className="w-11 h-11 rounded-[12px] bg-[#04513F] border border-white/15 overflow-hidden shrink-0 flex items-center justify-center shadow-sm">
+            <div className="w-11 h-11 rounded-[12px] bg-white border border-white/15 overflow-hidden shrink-0 flex items-center justify-center shadow-sm">
               {!imgFailed ? (
                 <img
                   src={APP_ICON_PATH}
                   alt="Logotipo Control Pickers"
                   referrerPolicy="no-referrer"
                   onError={() => setImgFailed(true)}
-                  className="w-full h-full object-cover"
+                  className="w-full h-full object-cover scale-[1.2]"
                 />
               ) : (
-                <span className="font-display font-bold text-sm text-white">CP</span>
+                <span className="font-display font-bold text-sm text-[#102A43]">CP</span>
               )}
             </div>
             <div className="min-w-0">

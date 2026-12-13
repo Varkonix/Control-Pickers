@@ -208,7 +208,7 @@ export function evaluateWithdrawal(params: {
 
   if (parsedAmount.isEmpty) {
     isAmountEmpty = true;
-    amountError = 'Ingresa el monto que retiras de Subale (mínimo $3.000).';
+    amountError = 'Ingresa el monto que retiras de Saldo para retirar (mínimo $3.000).';
   } else if (!parsedAmount.isValidSyntax || parsedAmount.value === null || parsedAmount.value <= 0) {
     amountError = 'Ingresa un monto entero válido mayor a $0.';
   } else {

@@ -73,7 +73,7 @@ export const WalletScreen: React.FC = () => {
 
         <div className="rounded-[14px] bg-[#F0F4F8] border border-[#D9E2EC] p-4 space-y-1">
           <div className="text-[13px] font-semibold text-[#486581]">
-            Saldo acumulado en Subale sin retirar
+            Saldo acumulado en Saldo para retirar sin retirar
           </div>
           <div
             className={`font-display font-bold text-[32px] leading-[38px] tabular-nums ${balanceColorClass}`}
@@ -133,7 +133,7 @@ export const WalletScreen: React.FC = () => {
         <section className="bg-white border border-[#D9E2EC] rounded-[18px] p-6 text-center shadow-[0_1px_2px_rgba(16,42,67,0.04)] space-y-1.5">
           <div className="text-[15px] font-bold text-[#102A43]">Sin movimientos aún</div>
           <p className="text-[13px] text-[#627D98] max-w-[340px] mx-auto leading-[19px]">
-            Usa Ingreso, Retirar o Actualizar saldo para llevar el control exacto de tu saldo en Subale.
+            Usa Ingreso, Retirar o Actualizar saldo para llevar el control exacto de tu saldo en Saldo para retirar.
           </p>
         </section>
       ) : (
